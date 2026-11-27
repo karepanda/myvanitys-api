@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +42,8 @@ import static org.mockito.Mockito.when;
 class GlobalExceptionHandlerTest {
     private static final URI VALIDATION_ERROR_TYPE =
         URI.create("https://api.myvanitys.com/problems/validation-error");
+    private static final URI RESOURCE_NOT_FOUND_TYPE =
+        URI.create("https://api.myvanitys.com/problems/resource-not-found");
     private static final URI PRODUCT_INSTANCE = URI.create("myvanitys/api/products/");
 
     private GlobalExceptionHandler exceptionHandler;
@@ -86,13 +89,14 @@ class GlobalExceptionHandlerTest {
         ProductNotFoundException ex = new ProductNotFoundException("Producto no encontrado");
 
         // Act
-        ResponseEntity<ProblemDetail> response = exceptionHandler.handleMissingHeaderExceptions(ex);
+        ResponseEntity<ProblemDetail> response = exceptionHandler.handleProductNotFoundException(ex);
 
         // Assert
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         ProblemDetail body = assertAndGetConsistentBody(response);
         assertEquals(404, body.getStatus());
-        assertEquals("Product Not Found", body.getTitle());
+        assertEquals(RESOURCE_NOT_FOUND_TYPE, body.getType());
+        assertEquals("Resource Not Found", body.getTitle());
         assertDetailContains(body, "Producto no encontrado");
     }
 
@@ -399,7 +403,7 @@ class GlobalExceptionHandlerTest {
         // Arrange
         MethodArgumentTypeMismatchException ex = mock(MethodArgumentTypeMismatchException.class);
         when(ex.getName()).thenReturn("page");
-        when(ex.getRequiredType()).thenReturn((Class) Integer.class);
+        doReturn(Integer.class).when(ex).getRequiredType();
 
         // Act
         ResponseEntity<ProblemDetail> response = exceptionHandler.handleMethodArgumentTypeMismatchException(ex);

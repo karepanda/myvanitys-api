@@ -44,6 +44,8 @@
     <netty.version>4.2.19.Final</netty.version>
     <!-- pgJDBC 42.7.14 fixes CVE-2026-107314 and CVE-2026-107315. -->
     <postgresql.version>42.7.14</postgresql.version>
+    <!-- Hibernate Validator 9.1.3 (Spring Boot 4.1.1 default) is affected by CVE-2026-93879, fixed in 9.1.5.Final. -->
+    <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
   </properties>
 
   <dependencyManagement>

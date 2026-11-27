@@ -58,7 +58,6 @@ class ProductControllerTest {
   private static final UUID FLOW_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
   private static final UUID AUTHENTICATED_USER_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
   private static final UUID PRODUCT_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
-  private static final UUID OTHER_PRODUCT_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000002");
   private static final UUID CREATED_PRODUCT_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
   private static final UUID CATEGORY_ID = UUID.fromString("dddddddd-0000-0000-0000-000000000001");
   private static final String ACCEPT_LANGUAGE = "en-US";

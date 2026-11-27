@@ -150,7 +150,7 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
   }
 
   @Test
-  @DisplayName("Given adapter-created data when looked up by user and search then only the matching product and reviews return")
+  @DisplayName("Given adapter-created data when looked up by user and search then only the matching product returns with its average rating")
   void givenAdapterCreatedData_whenUserAndSearchLookups_thenOnlyMatchingDataReturned() {
     // Given
     Category category = seededCategory();
@@ -159,7 +159,7 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     UUID targetId = target.getId().getValue();
     UUID targetUser = UUID.randomUUID();
     ProductUserRelation relation = persistRelation(target.getId(), new EntityId(targetUser));
-    Review review = persistReview(relation.getId(), 5, "Search review " + token);
+    persistReview(relation.getId(), 5, "Search review " + token);
 
     Product unrelated = persistProduct(category, unique("Unrelated Product"), "AdapterBrand", "#F0F0F0");
     UUID unrelatedId = unrelated.getId().getValue();

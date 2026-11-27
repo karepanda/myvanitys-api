@@ -1165,8 +1165,8 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("Accept-Language", ACCEPT_LANGUAGE)
             .header("User-Agent", USER_AGENT))
         .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.type").value("https://api.myvanitys.com/problems/validation-error"))
-        .andExpect(jsonPath("$.title").value("Product Not Found"));
+        .andExpect(jsonPath("$.type").value("https://api.myvanitys.com/problems/resource-not-found"))
+        .andExpect(jsonPath("$.title").value("Resource Not Found"));
 
     verify(findProductReviewsUseCase).query(any(EntityId.class), eq(0), eq(20));
   }

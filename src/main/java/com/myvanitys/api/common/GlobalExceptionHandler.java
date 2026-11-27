@@ -34,6 +34,8 @@ public class GlobalExceptionHandler {
 
   private static final URI VALIDATION_ERROR_TYPE = URI.create("https://api.myvanitys.com/problems/validation-error");
 
+  private static final URI RESOURCE_NOT_FOUND_TYPE = URI.create("https://api.myvanitys.com/problems/resource-not-found");
+
   private static final URI INTERNAL_ERROR_TYPE = URI.create("https://api.myvanitys.com/problems/internal-error");
 
   private static final URI AUTH_GOOGLE_INSTANCE = URI.create("/api/auth/google");
@@ -67,10 +69,10 @@ public class GlobalExceptionHandler {
   }
 
   @ExceptionHandler(ProductNotFoundException.class)
-  public ResponseEntity<ProblemDetail> handleMissingHeaderExceptions(ProductNotFoundException ex) {
+  public ResponseEntity<ProblemDetail> handleProductNotFoundException(ProductNotFoundException ex) {
     ProblemDetail problem = new ProblemDetail()
-        .type(VALIDATION_ERROR_TYPE)
-        .title("Product Not Found")
+        .type(RESOURCE_NOT_FOUND_TYPE)
+        .title("Resource Not Found")
         .status(404)
         .detail("Product failed " + ex.getMessage())
         .instance(PRODUCT_INSTANCE);
