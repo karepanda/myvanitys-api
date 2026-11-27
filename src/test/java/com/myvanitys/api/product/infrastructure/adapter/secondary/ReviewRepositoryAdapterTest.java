@@ -2,7 +2,10 @@ package com.myvanitys.api.product.infrastructure.adapter.secondary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -10,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
@@ -27,6 +31,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class ReviewRepositoryAdapterTest {
@@ -312,6 +319,79 @@ class ReviewRepositoryAdapterTest {
 
       // Assert
       assertThat(result).isEmpty();
+    }
+  }
+
+  @Nested
+  class FindPageByProductId {
+
+    @Test
+    void when_reviewsExist_then_returnReviewPage() {
+      // Arrange
+      final UUID productId = UUID.randomUUID();
+      final UUID reviewId = UUID.randomUUID();
+      final UUID productUserId = UUID.randomUUID();
+
+      final ReviewEntity reviewEntity = ReviewEntity.builder()
+          .reviewId(reviewId)
+          .rating(4)
+          .comment("Good product")
+          .productUserId(productUserId)
+          .build();
+
+      final ReviewDetails reviewDetails = ReviewDetails.create(5, "Great product");
+      final Review review = Review.createWithExistingId(new EntityId(reviewId), new EntityId(productUserId), reviewDetails);
+
+      final PageImpl<ReviewEntity> entityPage = new PageImpl<>(List.of(reviewEntity), PageRequest.of(0, 20), 1);
+
+      when(jpaReviewRepository.findPageByProductId(eq(productId), any(Pageable.class))).thenReturn(entityPage);
+      when(reviewMapper.toDomain(reviewEntity)).thenReturn(review);
+
+      // Act
+      final Page<Review> result = target.findPageByProductId(new EntityId(productId), 0, 20);
+
+      // Assert
+      assertThat(result.content()).hasSize(1);
+      assertThat(result.content().get(0)).isEqualTo(review);
+      assertThat(result.totalElements()).isEqualTo(1L);
+      assertThat(result.page()).isZero();
+      assertThat(result.size()).isEqualTo(20);
+      verify(jpaReviewRepository).findPageByProductId(eq(productId), any(Pageable.class));
+    }
+
+    @Test
+    void when_noReviewsExist_then_returnEmptyPage() {
+      // Arrange
+      final UUID productId = UUID.randomUUID();
+
+      final PageImpl<ReviewEntity> entityPage = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+
+      when(jpaReviewRepository.findPageByProductId(eq(productId), any(Pageable.class))).thenReturn(entityPage);
+
+      // Act
+      final Page<Review> result = target.findPageByProductId(new EntityId(productId), 0, 20);
+
+      // Assert
+      assertThat(result.content()).isEmpty();
+      assertThat(result.totalElements()).isZero();
+    }
+
+    @Test
+    void when_offsetExceedsIntegerMax_then_returnEmptyPageWithTotals() {
+      // Arrange
+      final UUID productId = UUID.randomUUID();
+
+      when(jpaReviewRepository.countByProductId(productId)).thenReturn(3L);
+
+      // Act
+      final Page<Review> result = target.findPageByProductId(new EntityId(productId), Integer.MAX_VALUE, 2);
+
+      // Assert
+      assertThat(result.content()).isEmpty();
+      assertThat(result.totalElements()).isEqualTo(3L);
+      assertThat(result.totalPages()).isEqualTo(2);
+      verify(jpaReviewRepository).countByProductId(productId);
+      verify(jpaReviewRepository, never()).findPageByProductId(any(), any());
     }
   }
 

@@ -2,8 +2,9 @@ package com.myvanitys.api.product.infrastructure.adapter.secondary;
 
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import com.myvanitys.api.common.InfrastructureException;
 import com.myvanitys.api.product.domain.exception.CategoryNotFoundException;
 import com.myvanitys.api.product.domain.model.Category;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
@@ -32,6 +34,9 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -109,6 +114,16 @@ public class ProductRepositoryAdapter implements ProductRepository {
   }
 
   @Override
+  public boolean existsById(EntityId productId) {
+    try {
+      return jpaProductRepository.existsById(productId.getValue());
+    } catch (DataAccessException e) {
+      log.error("Error checking product existence: {}", e.getMessage(), e);
+      throw DatabaseException.queryError("Check product existence", e);
+    }
+  }
+
+  @Override
   public Optional<Product> findByName(String productName, EntityId userId) {
     try {
       return jpaProductRepository.findByName(productName)
@@ -182,14 +197,13 @@ public class ProductRepositoryAdapter implements ProductRepository {
   }
 
   @Override
-  public List<Product> findAll() {
+  public Page<Product> findAll(int page, int size) {
     try {
-      List<ProductEntity> productEntities = jpaProductRepository.findAll();
-
-      return productEntities.stream()
-          .map(this::reconstructProductWithAllData)
-          .filter(Objects::nonNull)
-          .toList();
+      if (exceedsJpaOffsetLimit(page, size)) {
+        return emptyPageWithTotals(page, size, jpaProductRepository.count());
+      }
+      Pageable pageable = PageRequest.of(page, size, Sort.by("productId"));
+      return mapEntityPageToDomainPage(jpaProductRepository.findAll(pageable));
     } catch (DataAccessException e) {
       log.error("Error finding all products: {}", e.getMessage(), e);
       throw DatabaseException.queryError("Find all products", e);
@@ -197,38 +211,91 @@ public class ProductRepositoryAdapter implements ProductRepository {
   }
 
   @Override
-  public List<Product> findAllProductDetailsByUserId(UUID userId) {
-    List<ProductEntity> productEntities = jpaProductRepository.findByUserId(userId);
-    return mapProductEntitiesWithAllReviews(productEntities);
+  public Page<Product> findAllProductDetailsByUserId(UUID userId, int page, int size) {
+    try {
+      if (exceedsJpaOffsetLimit(page, size)) {
+        return emptyPageWithTotals(page, size, jpaProductRepository.countByUserId(userId));
+      }
+      Pageable pageable = PageRequest.of(page, size, Sort.by("productId"));
+      return mapEntityPageToDomainPage(jpaProductRepository.findByUserIdPaged(userId, pageable));
+    } catch (DataAccessException e) {
+      log.error("Error finding products by user ID: {}", e.getMessage(), e);
+      throw DatabaseException.queryError("Find products by user ID", e);
+    }
   }
 
   @Override
-  public List<Product> searchProductDetailsByNameOrBrand(String term) {
-    List<ProductEntity> productEntities = jpaProductRepository.searchByNameOrBrand(term);
-    return mapProductEntitiesWithAllReviews(productEntities);
+  public Page<Product> searchProductDetailsByNameOrBrand(String term, int page, int size) {
+    try {
+      if (exceedsJpaOffsetLimit(page, size)) {
+        return emptyPageWithTotals(page, size, jpaProductRepository.countByNameOrBrand(term));
+      }
+      Pageable pageable = PageRequest.of(page, size, Sort.by("productId"));
+      return mapEntityPageToDomainPage(jpaProductRepository.searchByNameOrBrandPaged(term, pageable));
+    } catch (DataAccessException e) {
+      log.error("Error searching products: {}", e.getMessage(), e);
+      throw DatabaseException.queryError("Search products", e);
+    }
   }
 
   /**
-   * Maps product entities to domain products using all reviews and no user relations, failing when the category is missing.
+   * Spring Data JPA cannot address offsets beyond {@link Integer#MAX_VALUE}; such a page is always beyond the last row,
+   * so the contract's empty-page response is returned with the real totals instead of overflowing.
    */
-  private List<Product> mapProductEntitiesWithAllReviews(List<ProductEntity> productEntities) {
-    return productEntities.stream()
-        .map(productEntity -> {
-          final Category category = getCategoryOrThrow(productEntity);
-          final List<Review> reviews = getAllReviews(new EntityId(productEntity.getProductId()));
-          return productMapper.toDomain(productEntity, category, reviews);
-        })
-        .filter(Objects::nonNull)
+  private static boolean exceedsJpaOffsetLimit(int page, int size) {
+    return (long) page * (long) size > Integer.MAX_VALUE;
+  }
+
+  private Page<Product> emptyPageWithTotals(int page, int size, long totalElements) {
+    int totalPages = size == 0 ? 1 : (int) Math.ceil((double) totalElements / (double) size);
+    return new Page<>(List.of(), page, size, totalElements, totalPages);
+  }
+
+  /**
+   * Maps a page of product entities to a page of domain products reconstructed with their average rating and no
+   * reviews or user relations.
+   */
+  private Page<Product> mapEntityPageToDomainPage(org.springframework.data.domain.Page<ProductEntity> entityPage) {
+    List<UUID> productIds = entityPage.getContent().stream()
+        .map(ProductEntity::getProductId)
         .toList();
+    Map<UUID, Integer> averageRatings = computeAverageRatings(productIds);
+
+    List<Product> content = entityPage.getContent().stream()
+        .map(entity -> {
+          final Category category = getCategoryOrThrow(entity);
+          final int averageRating = averageRatings.getOrDefault(entity.getProductId(), 0);
+          return Product.reconstructWithAverageRating(
+              new EntityId(entity.getProductId()),
+              entity.getName(),
+              entity.getBrand(),
+              category,
+              entity.getColorHex(),
+              averageRating);
+        })
+        .toList();
+
+    return new Page<>(content, entityPage.getNumber(), entityPage.getSize(),
+        entityPage.getTotalElements(), entityPage.getTotalPages());
+  }
+
+  private Map<UUID, Integer> computeAverageRatings(List<UUID> productIds) {
+    if (productIds.isEmpty()) {
+      return Map.of();
+    }
+
+    Map<UUID, Integer> ratings = new HashMap<>();
+    for (Object[] row : jpaProductRepository.findAverageRatingsByProductIds(productIds)) {
+      UUID productId = (UUID) row[0];
+      Number average = (Number) row[1];
+      ratings.put(productId, average == null ? 0 : (int) Math.round(average.doubleValue()));
+    }
+    return ratings;
   }
 
   private Category getCategoryOrThrow(ProductEntity entity) {
     return categoryRepository.findById(new EntityId(entity.getCategoryId()))
         .orElseThrow(() -> new CategoryNotFoundException("Category not found for product: " + entity.getProductId()));
-  }
-
-  private List<Review> getAllReviews(EntityId productId) {
-    return reviewRepository.findByProductId(productId).stream().toList();
   }
 
   /**

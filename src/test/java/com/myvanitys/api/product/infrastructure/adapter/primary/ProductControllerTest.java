@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,8 +23,9 @@ import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.model.v1.AddReviewRequest;
 import com.myvanitys.api.model.v1.CategoryResponse;
 import com.myvanitys.api.model.v1.CreateProductRequest;
+import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
-import com.myvanitys.api.model.v1.ProductSearchResponse;
+import com.myvanitys.api.model.v1.ReviewPageResponse;
 import com.myvanitys.api.product.application.command.AddProductToMyVanityCommand;
 import com.myvanitys.api.product.application.command.AddReviewToProductCommand;
 import com.myvanitys.api.product.application.command.CreateProductCommand;
@@ -35,12 +35,15 @@ import com.myvanitys.api.product.application.port.primary.CreateProductUseCase;
 import com.myvanitys.api.product.application.port.primary.DeleteProductFromUserVanityUseCase;
 import com.myvanitys.api.product.application.port.primary.FindCategoriesUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductAllUseCase;
+import com.myvanitys.api.product.application.port.primary.FindProductReviewsUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductUserUseCase;
 import com.myvanitys.api.product.application.usecase.AddReviewToProduct;
 import com.myvanitys.api.product.application.usecase.FindProductByTerm;
 import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.CategoryCode;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
+import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.product.infrastructure.adapter.primary.mapper.ProductResponseMapper;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +74,7 @@ class ProductControllerTest {
   private AddProductToMyVanityUseCase addProductToMyVanityUseCase;
   private DeleteProductFromUserVanityUseCase deleteProductFromUserVanityUseCase;
   private FindCategoriesUseCase findCategoriesUseCase;
+  private FindProductReviewsUseCase findProductReviewsUseCase;
   private ProductController controller;
 
   @BeforeEach
@@ -85,6 +89,7 @@ class ProductControllerTest {
     addProductToMyVanityUseCase = mock(AddProductToMyVanityUseCase.class);
     deleteProductFromUserVanityUseCase = mock(DeleteProductFromUserVanityUseCase.class);
     findCategoriesUseCase = mock(FindCategoriesUseCase.class);
+    findProductReviewsUseCase = mock(FindProductReviewsUseCase.class);
     controller = new ProductController(
         findProductUserUseCase,
         findProductAllUseCase,
@@ -95,7 +100,8 @@ class ProductControllerTest {
         findProductByTerm,
         addProductToMyVanityUseCase,
         deleteProductFromUserVanityUseCase,
-        findCategoriesUseCase
+        findCategoriesUseCase,
+        findProductReviewsUseCase
     );
   }
 
@@ -105,8 +111,8 @@ class ProductControllerTest {
     UUID pathUserId = UUID.randomUUID();
     context.setUserId(authenticatedUserId);
 
-    ResponseEntity<List<ProductResponse>> response = controller.findProductsByUserId(
-        pathUserId, UUID.randomUUID(), UUID.randomUUID(), "en-US", "Mozilla/5.0");
+    ResponseEntity<ProductPageResponse> response = controller.findProductsByUserId(
+        pathUserId, UUID.randomUUID(), UUID.randomUUID(), "en-US", "Mozilla/5.0", 0, 20);
 
     assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     verify(findProductUserUseCase, never()).query(any());
@@ -117,15 +123,15 @@ class ProductControllerTest {
     UUID userId = UUID.randomUUID();
     context.setUserId(userId);
 
-    when(findProductUserUseCase.query(any())).thenReturn(List.of());
-    when(productResponseMapper.toResponseList(anyList())).thenReturn(List.of());
+    when(findProductUserUseCase.query(any())).thenReturn(new Page<>(List.of(), 0, 20, 0, 0));
+    when(productResponseMapper.toProductPageResponse(any())).thenReturn(new ProductPageResponse());
 
-    ResponseEntity<List<ProductResponse>> response = controller.findProductsByUserId(
-        userId, UUID.randomUUID(), UUID.randomUUID(), "en-US", "Mozilla/5.0");
+    ResponseEntity<ProductPageResponse> response = controller.findProductsByUserId(
+        userId, UUID.randomUUID(), UUID.randomUUID(), "en-US", "Mozilla/5.0", 0, 20);
 
     assertEquals(HttpStatus.OK, response.getStatusCode());
     verify(findProductUserUseCase).query(org.mockito.ArgumentMatchers.argThat(
-        query -> query.userId().getValue().equals(userId)));
+        query -> query.userId().getValue().equals(userId) && query.page() == 0 && query.size() == 20));
   }
 
   @Test
@@ -168,33 +174,30 @@ class ProductControllerTest {
   }
 
   @Test
-  void searchProducts_shouldReturnMappedListInOrderWithoutAuthenticatedUser() {
+  void searchProducts_shouldReturnMappedPageWithoutAuthenticatedUser() {
     // Given
     String searchTerm = "makeup";
-    Product firstProduct = mock(Product.class);
-    Product secondProduct = mock(Product.class);
-    List<Product> domainProducts = List.of(firstProduct, secondProduct);
-    ProductResponse firstResponse = new ProductResponse()
-        .id(PRODUCT_ID)
-        .name("Makeup palette");
-    ProductResponse secondResponse = new ProductResponse()
-        .id(OTHER_PRODUCT_ID)
-        .name("Lipstick");
-    List<ProductResponse> mappedResponses = List.of(firstResponse, secondResponse);
+    Page<Product> domainPage = new Page<>(List.of(mock(Product.class)), 0, 20, 1, 1);
+    ProductPageResponse expectedResponse = new ProductPageResponse()
+        .content(List.of(new ProductResponse().id(PRODUCT_ID).name("Makeup palette")))
+        .page(0)
+        .size(20)
+        .totalElements(1L)
+        .totalPages(1);
 
-    when(findProductByTerm.query(searchTerm)).thenReturn(domainProducts);
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(mappedResponses);
+    when(findProductByTerm.query(searchTerm, 0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(expectedResponse);
 
     // When
-    ResponseEntity<ProductSearchResponse> response = controller.searchProducts(
-        searchTerm, REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT);
+    ResponseEntity<ProductPageResponse> response = controller.searchProducts(
+        searchTerm, REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT, 0, 20);
 
     // Then
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertNotNull(response.getBody());
-    assertSame(mappedResponses, response.getBody().getContent());
-    verify(findProductByTerm).query(searchTerm);
-    verify(productResponseMapper).toResponseList(domainProducts);
+    assertSame(expectedResponse, response.getBody());
+    verify(findProductByTerm).query(searchTerm, 0, 20);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
   }
 
   @Test
@@ -241,6 +244,33 @@ class ProductControllerTest {
   }
 
   @Test
+  void getProductReviews_shouldReturnMappedPage() {
+    // Given
+    Page<Review> domainPage = new Page<>(List.of(), 0, 20, 0, 0);
+    ReviewPageResponse expectedResponse = new ReviewPageResponse()
+        .content(List.of())
+        .page(0)
+        .size(20)
+        .totalElements(0L)
+        .totalPages(0);
+
+    when(findProductReviewsUseCase.query(any(EntityId.class), org.mockito.ArgumentMatchers.eq(0),
+        org.mockito.ArgumentMatchers.eq(20))).thenReturn(domainPage);
+    when(productResponseMapper.toReviewPageResponse(domainPage)).thenReturn(expectedResponse);
+
+    // When
+    ResponseEntity<ReviewPageResponse> response = controller.getProductReviews(
+        PRODUCT_ID, REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT, 0, 20);
+
+    // Then
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertSame(expectedResponse, response.getBody());
+    verify(findProductReviewsUseCase).query(org.mockito.ArgumentMatchers.argThat(
+        id -> id.getValue().equals(PRODUCT_ID)), org.mockito.ArgumentMatchers.eq(0),
+        org.mockito.ArgumentMatchers.eq(20));
+  }
+
+  @Test
   void addProductToUserVanity_shouldComposeCommandFromPathAndAuthenticatedUser() {
     // Given
     context.setUserId(AUTHENTICATED_USER_ID);
@@ -269,31 +299,28 @@ class ProductControllerTest {
   }
 
   @Test
-  void getAllProductsWithCollectionStatus_shouldReturnMappedListWithoutAuthenticatedUser() {
+  void getAllProductsWithCollectionStatus_shouldReturnMappedPageWithoutAuthenticatedUser() {
     // Given
-    Product firstProduct = mock(Product.class);
-    Product secondProduct = mock(Product.class);
-    List<Product> domainProducts = List.of(firstProduct, secondProduct);
-    ProductResponse firstResponse = new ProductResponse()
-        .id(PRODUCT_ID)
-        .name("Product 1");
-    ProductResponse secondResponse = new ProductResponse()
-        .id(OTHER_PRODUCT_ID)
-        .name("Product 2");
-    List<ProductResponse> mappedResponses = List.of(firstResponse, secondResponse);
+    Page<Product> domainPage = new Page<>(List.of(mock(Product.class)), 0, 20, 1, 1);
+    ProductPageResponse expectedResponse = new ProductPageResponse()
+        .content(List.of(new ProductResponse().id(PRODUCT_ID).name("Product 1")))
+        .page(0)
+        .size(20)
+        .totalElements(1L)
+        .totalPages(1);
 
-    when(findProductAllUseCase.query()).thenReturn(domainProducts);
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(mappedResponses);
+    when(findProductAllUseCase.query(0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(expectedResponse);
 
     // When
-    ResponseEntity<List<ProductResponse>> response = controller.getAllProductsWithCollectionStatus(
-        REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT);
+    ResponseEntity<ProductPageResponse> response = controller.getAllProductsWithCollectionStatus(
+        REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT, 0, 20);
 
     // Then
     assertEquals(HttpStatus.OK, response.getStatusCode());
-    assertSame(mappedResponses, response.getBody());
-    verify(findProductAllUseCase, times(1)).query();
-    verify(productResponseMapper).toResponseList(domainProducts);
+    assertSame(expectedResponse, response.getBody());
+    verify(findProductAllUseCase, times(1)).query(0, 20);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
   }
 
   @Test

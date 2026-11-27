@@ -3,6 +3,7 @@ package com.myvanitys.api.product.domain.port.secondary;
 import java.util.List;
 import java.util.Optional;
 
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.common.valueobject.EntityId;
 
@@ -39,6 +40,16 @@ public interface ReviewRepository {
    * @return list of reviews for the product
    */
   List<Review> findByProductId(EntityId productId);
+
+  /**
+   * Find a page of reviews for a product, ordered by creation date descending and review id ascending.
+   *
+   * @param productId the product ID
+   * @param page zero-based page index
+   * @param size maximum number of reviews per page
+   * @return a page of reviews for the product
+   */
+  Page<Review> findPageByProductId(EntityId productId, int page, int size);
 
   /**
    * Find all reviews by a user

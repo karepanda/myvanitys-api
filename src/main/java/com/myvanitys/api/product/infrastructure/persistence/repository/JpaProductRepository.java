@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -52,4 +54,36 @@ public interface JpaProductRepository extends JpaRepository<ProductEntity, UUID>
   @Query(
       "SELECT r FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId WHERE pu.productId = :productId")
   List<ReviewEntity> findReviewsByProductId(@Param("productId") UUID productId);
+
+  /**
+   * Finds a page of products by user ID using JPQL.
+   */
+  @Query("SELECT p FROM ProductEntity p JOIN ProductUserEntity pu ON p.productId = pu.productId WHERE pu.userId = :userId")
+  Page<ProductEntity> findByUserIdPaged(@Param("userId") UUID userId, Pageable pageable);
+
+  /**
+   * Finds a page of products whose name or brand contains the term, ignoring case.
+   */
+  @Query("SELECT p FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%'))")
+  Page<ProductEntity> searchByNameOrBrandPaged(@Param("term") String term, Pageable pageable);
+
+  /**
+   * Computes the average rating of the active reviews for each of the given products.
+   */
+  @Query(
+      "SELECT pu.productId, AVG(r.rating) FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId "
+          + "WHERE pu.productId IN :productIds AND r.deletedAt IS NULL GROUP BY pu.productId")
+  List<Object[]> findAverageRatingsByProductIds(@Param("productIds") List<UUID> productIds);
+
+  /**
+   * Counts the products belonging to a user.
+   */
+  @Query("SELECT COUNT(p) FROM ProductEntity p JOIN ProductUserEntity pu ON p.productId = pu.productId WHERE pu.userId = :userId")
+  long countByUserId(@Param("userId") UUID userId);
+
+  /**
+   * Counts the products whose name or brand contains the term, ignoring case.
+   */
+  @Query("SELECT COUNT(p) FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%'))")
+  long countByNameOrBrand(@Param("term") String term);
 }

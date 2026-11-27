@@ -15,6 +15,7 @@ Durable project memory shared by coding agents. Keep this file concise and remov
 - Separate database roles: Flyway runs as `myvanitys_migration` (DDL, `FLYWAY_USER`/`FLYWAY_PASSWORD`) and the app runs as `myvanitys_app` (DML only, `APP_DB_USER`/`APP_DB_PASSWORD`); provision via `src/main/resources/db/roles/01-separate-roles.sql` (which also revokes `CREATE` on `public` from `PUBLIC` and the runtime role).
 - Security scanning gates same-repo PRs and a weekly schedule via `.github/workflows/security-scan.yml` (Gitleaks for secrets, Trivy for dependency and image findings). Private exceptions use the `SECURITY_GITLEAKS_ALLOWLIST`, `SECURITY_GITLEAKS_IGNORE`, and `SECURITY_TRIVY_IGNORE` repository secrets; fork commits require security review before promotion to a same-repo branch. See `doc/operations/SEC-09-security-scanning.md`.
 - Preserve the established naming differences between `auth` and `product` until a dedicated refactor is approved.
+- SEC-16: Product and review reads are paginated in the database (Spring Data `Pageable`, default size 20, max 100, stable ordering). Product responses no longer embed `reviews[]`; reviews are served by `GET /products/{productId}/reviews` ordered by `createdAt` desc then `reviewId` asc. Average rating for paged product reads is computed by a SQL aggregate (`AVG` over active reviews) rather than loading full review lists.
 
 ## Lessons and pitfalls
 - Database and integration checks require PostgreSQL fixtures or Docker; plain unit tests must not start Spring.

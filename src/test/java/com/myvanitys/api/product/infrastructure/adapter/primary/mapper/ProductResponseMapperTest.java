@@ -3,17 +3,20 @@ package com.myvanitys.api.product.infrastructure.adapter.primary.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 
 import com.myvanitys.api.model.v1.CategoryResponse;
+import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
+import com.myvanitys.api.model.v1.ReviewPageResponse;
 import com.myvanitys.api.model.v1.ReviewResponse;
 import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.CategoryCode;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
-import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
@@ -53,46 +56,6 @@ class ProductResponseMapperTest {
       assertThat(response.getCategory()).isNotNull();
       assertThat(response.getColorHex()).isEqualTo(product.getColorHex());
     }
-
-    @Test
-    void when_productWithReviews_then_mapReviewsCorrectly() {
-      // Arrange
-      EntityId userId = EntityId.newId();
-      EntityId productUserId = EntityId.newId(); // ID de la relación producto-usuario
-
-      Category category = new Category(EntityId.newId(), "Category Name", CategoryCode.FACE);
-
-      // Crear review manualmente
-      ReviewDetails reviewDetails = ReviewDetails.of(5, "Excellent product!",
-          Instant.now(), Instant.now(), null);
-      Review review = Review.createWithExistingId(EntityId.newId(), productUserId, reviewDetails);
-
-      // Crear ProductUserRelation
-      ProductUserRelation userRelation = ProductUserRelation.create(
-          EntityId.newId(), // productId será reemplazado por reconstruct
-          userId);
-
-      // Reconstruct product con reviews y relaciones
-      Product product = Product.reconstruct(
-          EntityId.newId(),
-          "Product Name",
-          "Brand Name",
-          category,
-          "#FFFFFF",
-          List.of(review),
-          Set.of(userRelation)
-      );
-
-      // Act
-      ProductResponse response = mapper.toResponse(product);
-
-      // Assert
-      assertThat(response).isNotNull();
-      assertThat(response.getReviews()).isNotNull();
-      assertThat(response.getReviews()).hasSize(1);
-      assertThat(response.getReviews().getFirst().getRating()).isEqualTo(5);
-      assertThat(response.getReviews().getFirst().getComment()).isEqualTo("Excellent product!");
-    }
   }
 
   @Nested
@@ -112,6 +75,29 @@ class ProductResponseMapperTest {
       assertThat(responses).hasSize(2);
       assertThat(responses.get(0).getName()).isEqualTo("Product 1");
       assertThat(responses.get(1).getName()).isEqualTo("Product 2");
+    }
+  }
+
+  @Nested
+  class ProductPageToResponse {
+
+    @Test
+    void when_validProductPage_then_convertToProductPageResponseCorrectly() {
+      // Arrange
+      Product product1 = Product.newProduct("Product 1", "Description 1", "#FF0000");
+      Product product2 = Product.newProduct("Product 2", "Description 2", "#00FF00");
+      Page<Product> page = new Page<>(List.of(product1, product2), 1, 10, 25, 3);
+
+      // Act
+      ProductPageResponse response = mapper.toProductPageResponse(page);
+
+      // Assert
+      assertThat(response).isNotNull();
+      assertThat(response.getContent()).hasSize(2);
+      assertThat(response.getPage()).isEqualTo(1);
+      assertThat(response.getSize()).isEqualTo(10);
+      assertThat(response.getTotalElements()).isEqualTo(25L);
+      assertThat(response.getTotalPages()).isEqualTo(3);
     }
   }
 
@@ -178,7 +164,7 @@ class ProductResponseMapperTest {
       assertThat(response.getId()).isEqualTo(review.getId().getValue());
       assertThat(response.getRating()).isEqualTo(5);
       assertThat(response.getComment()).isEqualTo("Great product!");
-
+      assertThat(response.getCreatedAt()).isEqualTo(OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
     }
 
     @Test
@@ -239,6 +225,30 @@ class ProductResponseMapperTest {
 
       // Assert
       assertThat(responses).isNull();
+    }
+  }
+
+  @Nested
+  class ReviewPageToResponse {
+
+    @Test
+    void when_validReviewPage_then_convertToReviewPageResponseCorrectly() {
+      // Arrange
+      Instant now = Instant.now();
+      Review review = Review.createWithExistingId(
+          EntityId.newId(), EntityId.newId(), ReviewDetails.of(4, "Good", now, now, null));
+      Page<Review> page = new Page<>(List.of(review), 0, 20, 1, 1);
+
+      // Act
+      ReviewPageResponse response = mapper.toReviewPageResponse(page);
+
+      // Assert
+      assertThat(response).isNotNull();
+      assertThat(response.getContent()).hasSize(1);
+      assertThat(response.getPage()).isEqualTo(0);
+      assertThat(response.getSize()).isEqualTo(20);
+      assertThat(response.getTotalElements()).isEqualTo(1L);
+      assertThat(response.getTotalPages()).isEqualTo(1);
     }
   }
 

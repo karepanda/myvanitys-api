@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.CategoryCode;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
@@ -173,21 +174,15 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
             .containsOnly(relation.getId().getValue()));
 
     // When / Then: search by a unique term avoids any Flyway seed match
-    List<Product> searchResults = productRepositoryAdapter.searchProductDetailsByNameOrBrand(token);
-    assertThat(searchResults).hasSize(1);
-    Product searchHit = searchResults.getFirst();
+    Page<Product> searchResults = productRepositoryAdapter.searchProductDetailsByNameOrBrand(token, 0, 20);
+    assertThat(searchResults.content()).hasSize(1);
+    Product searchHit = searchResults.content().get(0);
     assertThat(searchHit.getId().getValue()).isEqualTo(targetId);
     assertThat(searchHit.getCategory().categoryId().getValue()).isEqualTo(category.categoryId().getValue());
     assertThat(searchHit.getCategory().name()).isEqualTo(category.name());
-    assertThat(searchHit.getReviews())
-        .singleElement()
-        .satisfies(foundReview -> {
-          assertThat(foundReview.getId().getValue()).isEqualTo(review.getId().getValue());
-          assertThat(foundReview.getProductUserId().getValue()).isEqualTo(relation.getId().getValue());
-          assertThat(foundReview.getRating()).isEqualTo(5);
-          assertThat(foundReview.getComment()).isEqualTo("Search review " + token);
-        });
-    assertThat(searchResults).noneMatch(hit -> hit.getId().getValue().equals(unrelatedId));
+    assertThat(searchHit.getAverageRating()).isEqualTo(5);
+    assertThat(searchHit.getReviews()).isEmpty();
+    assertThat(searchResults.content()).noneMatch(hit -> hit.getId().getValue().equals(unrelatedId));
   }
 
   @Test

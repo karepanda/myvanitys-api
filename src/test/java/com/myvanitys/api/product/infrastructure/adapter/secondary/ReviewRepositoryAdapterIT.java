@@ -3,15 +3,18 @@ package com.myvanitys.api.product.infrastructure.adapter.secondary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.model.Category;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
+import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -138,6 +141,33 @@ class ReviewRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     assertThat(reviewRepositoryAdapter.existsByReviewIdAndUserId(review.getId(), new EntityId(ownerId))).isTrue();
     assertThat(reviewRepositoryAdapter.existsByReviewIdAndUserId(review.getId(), new EntityId(otherUserId))).isFalse();
     assertThat(reviewRepositoryAdapter.existsByReviewIdAndUserId(EntityId.newId(), new EntityId(ownerId))).isFalse();
+  }
+
+  @Test
+  @DisplayName("Given a soft-deleted review when paged by product then the deleted review is excluded from content and totals")
+  void givenSoftDeletedReview_whenFindPageByProductId_thenExcluded() {
+    // Given
+    Product product = persistProduct(seededCategory(), uniqueName("Soft Delete Page Product"), "AdapterBrand", "#AABBCC");
+    ProductUserRelation relation = persistRelation(product.getId(), new EntityId(UUID.randomUUID()));
+
+    Review active = persistReview(relation.getId(), 5, "active review");
+    Review softDeleted = persistReview(relation.getId(), 2, "deleted review");
+
+    // Soft-delete the second review at the entity level: the adapter has no soft-delete write path,
+    // so the flag is set the same way a soft-delete would persist it.
+    ReviewEntity softDeletedEntity = jpaReviewRepository.findById(softDeleted.getId().getValue()).orElseThrow();
+    softDeletedEntity.setDeletedAt(Instant.now());
+    jpaReviewRepository.saveAndFlush(softDeletedEntity);
+    flushAndClear();
+
+    // When
+    Page<Review> page = reviewRepositoryAdapter.findPageByProductId(product.getId(), 0, 20);
+
+    // Then
+    assertThat(page.content())
+        .extracting(found -> found.getId().getValue())
+        .containsExactly(active.getId().getValue());
+    assertThat(page.totalElements()).isEqualTo(1L);
   }
 
   @Test
