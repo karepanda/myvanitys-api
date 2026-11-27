@@ -1151,4 +1151,41 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
 
     verifyNoInteractions(findProductReviewsUseCase);
   }
+
+  @Test
+  void shouldReturnNotFoundWhenProductReviewsForMissingProduct() throws Exception {
+    UUID productId = UUID.randomUUID();
+    when(findProductReviewsUseCase.query(any(EntityId.class), eq(0), eq(20)))
+        .thenThrow(new ProductNotFoundException("Product not found with ID: " + productId));
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.type").value("https://api.myvanitys.com/problems/validation-error"))
+        .andExpect(jsonPath("$.title").value("Product Not Found"));
+
+    verify(findProductReviewsUseCase).query(any(EntityId.class), eq(0), eq(20));
+  }
+
+  @Test
+  void shouldReturnForbiddenWhenPathUserIdDiffersFromAuthenticatedUser() throws Exception {
+    UUID otherUserId = UUID.randomUUID();
+    UUID authenticatedUserId = UUID.randomUUID();
+    when(tokenService.extractUserId(anyString())).thenReturn(authenticatedUserId);
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/users/{userId}/products", otherUserId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91"))
+        .andExpect(status().isForbidden());
+
+    verifyNoInteractions(findProductUserUseCase);
+  }
 }

@@ -3,10 +3,15 @@ package com.myvanitys.api.product.infrastructure.adapter.secondary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.model.Category;
@@ -18,6 +23,7 @@ import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductUserEntity;
+import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -200,6 +206,139 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     // Then
     assertThat(productRepositoryAdapter.findById(new EntityId(productId))).isEmpty();
     assertThat(jpaProductRepository.findById(productId)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Given multiple products when findAll is paged then ids ascend with no duplicates and totals match")
+  void givenMultipleProducts_whenFindAllPaged_thenIdsAscendNoDuplicatesAndTotalsMatch() {
+    // Given
+    String prefix = unique("FindAll Paging");
+    List<UUID> ourIds = new ArrayList<>();
+    for (int i = 0; i < 5; i++) {
+      ourIds.add(persistProduct(seededCategory(), prefix + " " + i, "AdapterBrand", "#AABBCC").getId().getValue());
+    }
+    flushAndClear();
+
+    long expectedTotal = jpaProductRepository.count();
+
+    // When: walk all pages of size 2
+    List<UUID> seen = new ArrayList<>();
+    int page = 0;
+    while (true) {
+      Page<Product> current = productRepositoryAdapter.findAll(page, 2);
+      if (current.content().isEmpty()) {
+        break;
+      }
+      current.content().forEach(product -> seen.add(product.getId().getValue()));
+      assertThat(current.totalElements()).isEqualTo(expectedTotal);
+      page++;
+    }
+
+    // Then: no duplicates, ascending productId (PostgreSQL uuid order == lexicographic UUID.toString() order),
+    // and all our products are present.
+    assertThat(new HashSet<>(seen)).hasSize(seen.size());
+    assertThat(seen).containsExactlyElementsOf(seen.stream().sorted(Comparator.comparing(UUID::toString)).toList());
+    assertThat(seen).containsAll(ourIds);
+  }
+
+  @Test
+  @DisplayName("Given a user with three products when paged by size two then totals are three and the other user's exclusive product is absent")
+  void givenUserWithThreeProducts_whenFindAllProductDetailsByUserIdPaged_thenTotalsAndIsolation() {
+    // Given
+    Product shared = persistProduct(seededCategory(), unique("Shared Product"), "AdapterBrand", "#AABBCC");
+    Product aOnly1 = persistProduct(seededCategory(), unique("A Only 1"), "AdapterBrand", "#AABBCC");
+    Product aOnly2 = persistProduct(seededCategory(), unique("A Only 2"), "AdapterBrand", "#AABBCC");
+    Product bOnly = persistProduct(seededCategory(), unique("B Only"), "AdapterBrand", "#AABBCC");
+
+    UUID userA = UUID.randomUUID();
+    UUID userB = UUID.randomUUID();
+
+    persistRelation(shared.getId(), new EntityId(userA));
+    persistRelation(aOnly1.getId(), new EntityId(userA));
+    persistRelation(aOnly2.getId(), new EntityId(userA));
+    persistRelation(shared.getId(), new EntityId(userB));
+    persistRelation(bOnly.getId(), new EntityId(userB));
+    flushAndClear();
+
+    // When
+    Page<Product> page0 = productRepositoryAdapter.findAllProductDetailsByUserId(userA, 0, 2);
+    Page<Product> page1 = productRepositoryAdapter.findAllProductDetailsByUserId(userA, 1, 2);
+
+    // Then
+    assertThat(page0.totalElements()).isEqualTo(3L);
+    assertThat(page0.totalPages()).isEqualTo(2);
+    assertThat(page1.totalElements()).isEqualTo(3L);
+    assertThat(page1.totalPages()).isEqualTo(2);
+    assertThat(page0.content()).hasSize(2);
+    assertThat(page1.content()).hasSize(1);
+
+    List<UUID> allIds = Stream.concat(page0.content().stream(), page1.content().stream())
+        .map(product -> product.getId().getValue())
+        .toList();
+
+    assertThat(allIds)
+        .contains(shared.getId().getValue(), aOnly1.getId().getValue(), aOnly2.getId().getValue())
+        .doesNotContain(bOnly.getId().getValue());
+  }
+
+  @Test
+  @DisplayName("Given active and soft-deleted reviews when read as a page then average rating excludes the soft-deleted review")
+  void givenActiveAndSoftDeletedReviews_whenPagedRead_thenAverageRatingExcludesDeleted() {
+    // Given
+    String ratedToken = "avgrating" + UUID.randomUUID().toString().replace("-", "");
+    Product ratedProduct = persistProduct(seededCategory(), "Avg " + ratedToken, "Brand " + ratedToken, "#AABBCC");
+    ProductUserRelation ratedRelation = persistRelation(ratedProduct.getId(), new EntityId(UUID.randomUUID()));
+    persistReview(ratedRelation.getId(), 5, "five");
+    persistReview(ratedRelation.getId(), 4, "four");
+    Review deleted = persistReview(ratedRelation.getId(), 1, "deleted");
+
+    ReviewEntity deletedEntity = jpaReviewRepository.findById(deleted.getId().getValue()).orElseThrow();
+    deletedEntity.setDeletedAt(Instant.now());
+    jpaReviewRepository.saveAndFlush(deletedEntity);
+
+    String noReviewsToken = "noreviews" + UUID.randomUUID().toString().replace("-", "");
+    Product noReviews = persistProduct(seededCategory(), "NoRev " + noReviewsToken, "Brand " + noReviewsToken, "#AABBCC");
+    persistRelation(noReviews.getId(), new EntityId(UUID.randomUUID()));
+    flushAndClear();
+
+    // When
+    Page<Product> ratedPage = productRepositoryAdapter.searchProductDetailsByNameOrBrand(ratedToken, 0, 20);
+    Page<Product> noReviewsPage = productRepositoryAdapter.searchProductDetailsByNameOrBrand(noReviewsToken, 0, 20);
+
+    // Then: (5 + 4) / 2 = 4.5 rounds to 5, proving the soft-deleted rating 1 is excluded from the SQL AVG.
+    assertThat(ratedPage.content()).singleElement()
+        .satisfies(product -> assertThat(product.getAverageRating()).isEqualTo(5));
+    assertThat(noReviewsPage.content()).singleElement()
+        .satisfies(product -> assertThat(product.getAverageRating()).isZero());
+  }
+
+  @Test
+  @DisplayName("Given three products sharing a token when searched with size two then totals are three across two pages")
+  void givenThreeProductsWithToken_whenSearchPaged_thenTotalsAndOnlyMatches() {
+    // Given
+    String token = "searchpage" + UUID.randomUUID().toString().replace("-", "");
+    List<UUID> matchingIds = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      matchingIds.add(persistProduct(seededCategory(), "Search " + token + " " + i, "AdapterBrand", "#AABBCC").getId().getValue());
+    }
+    persistProduct(seededCategory(), unique("Search Unrelated"), "AdapterBrand", "#AABBCC");
+    flushAndClear();
+
+    // When
+    Page<Product> page0 = productRepositoryAdapter.searchProductDetailsByNameOrBrand(token, 0, 2);
+    Page<Product> page1 = productRepositoryAdapter.searchProductDetailsByNameOrBrand(token, 1, 2);
+
+    // Then
+    assertThat(page0.totalElements()).isEqualTo(3L);
+    assertThat(page0.totalPages()).isEqualTo(2);
+    assertThat(page0.content()).hasSize(2);
+    assertThat(page1.content()).hasSize(1);
+
+    List<UUID> allIds = Stream.concat(page0.content().stream(), page1.content().stream())
+        .map(product -> product.getId().getValue())
+        .toList();
+
+    assertThat(allIds).containsExactlyInAnyOrderElementsOf(matchingIds);
   }
 
   private String unique(String prefix) {

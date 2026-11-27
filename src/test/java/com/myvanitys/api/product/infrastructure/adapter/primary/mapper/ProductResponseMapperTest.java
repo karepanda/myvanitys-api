@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import com.myvanitys.api.model.v1.CategoryResponse;
 import com.myvanitys.api.model.v1.ProductPageResponse;
@@ -17,6 +18,7 @@ import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.CategoryCode;
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
+import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
@@ -24,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class ProductResponseMapperTest {
 
@@ -294,6 +298,54 @@ class ProductResponseMapperTest {
       // Assert
       assertThat(resultZero).isNull();
       assertThat(resultNegative).isNull();
+    }
+  }
+
+  @Nested
+  class SerializationContract {
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    @Test
+    void when_productPageSerialized_then_contentHasNoReviewsKey() throws Exception {
+      // Arrange
+      Category category = new Category(EntityId.newId(), "Category", CategoryCode.FACE);
+      EntityId productId = EntityId.newId();
+      Review review = Review.createWithExistingId(
+          EntityId.newId(), EntityId.newId(), ReviewDetails.of(5, "Great", Instant.now(), Instant.now(), null));
+      ProductUserRelation relation = ProductUserRelation.create(productId, EntityId.newId());
+      Product product = Product.reconstruct(productId, "Product", "Brand", category, "#FFFFFF",
+          List.of(review), Set.of(relation));
+
+      ProductPageResponse page = mapper.toProductPageResponse(new Page<>(List.of(product), 0, 20, 1, 1));
+
+      // Act
+      JsonNode root = jsonMapper.readTree(jsonMapper.writeValueAsString(page));
+
+      // Assert
+      JsonNode item = root.get("content").get(0);
+      assertThat(item.has("reviews")).isFalse();
+      assertThat(item.get("reviews")).isNull();
+    }
+
+    @Test
+    void when_reviewPageSerialized_then_contentHasNoUserIdNorProductUserIdButHasReviewFields() throws Exception {
+      // Arrange
+      Review review = Review.createWithExistingId(
+          EntityId.newId(), EntityId.newId(), ReviewDetails.of(4, "Good", Instant.now(), Instant.now(), null));
+      ReviewPageResponse page = mapper.toReviewPageResponse(new Page<>(List.of(review), 0, 20, 1, 1));
+
+      // Act
+      JsonNode root = jsonMapper.readTree(jsonMapper.writeValueAsString(page));
+
+      // Assert
+      JsonNode item = root.get("content").get(0);
+      assertThat(item.has("userId")).isFalse();
+      assertThat(item.has("productUserId")).isFalse();
+      assertThat(item.has("id")).isTrue();
+      assertThat(item.has("rating")).isTrue();
+      assertThat(item.has("comment")).isTrue();
+      assertThat(item.has("createdAt")).isTrue();
     }
   }
 }
