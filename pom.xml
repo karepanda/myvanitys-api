@@ -24,7 +24,7 @@
   <properties>
     <java.version>25</java.version>
     <byte-buddy.version>1.17.7</byte-buddy.version>
-    <myvanitys-api-spec.version>1.13.0</myvanitys-api-spec.version>
+    <myvanitys-api-spec.version>2.0.0-SNAPSHOT</myvanitys-api-spec.version>
     <!-- Direct Failsafe runs do not execute JaCoCo's pre-integration-test phase. -->
     <failsafeArgLine/>
     <!-- Security overrides: Spring Boot 4.1.1 is the latest 4.1.x release, so the remaining
@@ -86,6 +86,10 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
     </dependency>
 
     <dependency>

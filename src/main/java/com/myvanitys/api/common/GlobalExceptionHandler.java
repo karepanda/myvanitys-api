@@ -13,6 +13,7 @@ import com.myvanitys.api.product.domain.exception.ProductValidationException;
 import com.myvanitys.api.product.domain.exception.ReviewValidationException;
 import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.net.URI;
 import java.util.stream.Collectors;
@@ -94,6 +97,42 @@ public class GlobalExceptionHandler {
         .title("Validation Error")
         .status(400)
         .detail("Validation failed: " + formatValidationErrors(ex))
+        .instance(PRODUCT_INSTANCE);
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+  }
+
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<ProblemDetail> handleConstraintViolationException(ConstraintViolationException ex) {
+    ProblemDetail problem = new ProblemDetail()
+        .type(VALIDATION_ERROR_TYPE)
+        .title("Validation Error")
+        .status(400)
+        .detail("Validation failed: " + formatConstraintViolations(ex))
+        .instance(PRODUCT_INSTANCE);
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  public ResponseEntity<ProblemDetail> handleHandlerMethodValidationException(HandlerMethodValidationException ex) {
+    ProblemDetail problem = new ProblemDetail()
+        .type(VALIDATION_ERROR_TYPE)
+        .title("Validation Error")
+        .status(400)
+        .detail("Validation failed: " + formatParameterValidationResults(ex))
+        .instance(PRODUCT_INSTANCE);
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+  }
+
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<ProblemDetail> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException ex) {
+    ProblemDetail problem = new ProblemDetail()
+        .type(VALIDATION_ERROR_TYPE)
+        .title("Validation Error")
+        .status(400)
+        .detail("Validation failed: " + ex.getName() + " must be of type " + requiredTypeName(ex))
         .instance(PRODUCT_INSTANCE);
 
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
@@ -237,6 +276,39 @@ public class GlobalExceptionHandler {
     return ex.getErrors().stream()
         .map(error -> error.field() + ": " + error.message())
         .collect(Collectors.joining("; "));
+  }
+
+  private static String formatConstraintViolations(ConstraintViolationException ex) {
+    return ex.getConstraintViolations().stream()
+        .map(violation -> lastParameterName(violation.getPropertyPath()) + " " + violation.getMessage())
+        .collect(Collectors.joining("; "));
+  }
+
+  private static String lastParameterName(jakarta.validation.Path path) {
+    String parameterName = "parameter";
+    for (jakarta.validation.Path.Node node : path) {
+      if (node.getKind() == jakarta.validation.ElementKind.PARAMETER) {
+        parameterName = node.getName();
+      }
+    }
+    return parameterName;
+  }
+
+  private static String formatParameterValidationResults(HandlerMethodValidationException ex) {
+    return ex.getParameterValidationResults().stream()
+        .flatMap(result -> result.getResolvableErrors().stream()
+            .map(error -> parameterName(result.getMethodParameter()) + " " + error.getDefaultMessage()))
+        .collect(Collectors.joining("; "));
+  }
+
+  private static String parameterName(org.springframework.core.MethodParameter methodParameter) {
+    String name = methodParameter.getParameterName();
+    return (name == null || name.isBlank()) ? "parameter" : name;
+  }
+
+  private static String requiredTypeName(MethodArgumentTypeMismatchException ex) {
+    Class<?> requiredType = ex.getRequiredType();
+    return requiredType == null ? "the expected type" : requiredType.getSimpleName();
   }
 
 }
