@@ -1,6 +1,7 @@
 package com.myvanitys.api.product.infrastructure.adapter.primary;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -8,11 +9,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
@@ -67,6 +70,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -194,6 +198,49 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
   private static final String ACCEPT_LANGUAGE = "en-US";
 
   private static final String USER_AGENT = "Mozilla/5.0 (Test)";
+
+  @Test
+  void shouldRateLimitAuthenticatedReadsAfterJwtAuthenticationAndExposeCorsHeaders() throws Exception {
+    UUID userId = UUID.randomUUID();
+    String authorization = "Bearer valid-rate-limit-token";
+    String origin = "http://localhost:5173";
+    List<Category> categories = List.of();
+    List<CategoryResponse> responses = List.of();
+
+    when(tokenService.extractUserId(authorization)).thenReturn(userId);
+    when(findCategoriesUseCase.query()).thenReturn(categories);
+    when(productResponseMapper.toCategoryResponseList(categories)).thenReturn(responses);
+
+    for (int requestNumber = 1; requestNumber <= 120; requestNumber++) {
+      mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/categories")
+              .header(HttpHeaders.AUTHORIZATION, authorization)
+              .header(HttpHeaders.ORIGIN, origin)
+              .header("X-Request-ID", UUID.randomUUID().toString())
+              .header("X-Flow-ID", UUID.randomUUID().toString())
+              .header(HttpHeaders.ACCEPT_LANGUAGE, ACCEPT_LANGUAGE)
+              .header(HttpHeaders.USER_AGENT, USER_AGENT))
+          .andExpect(status().isOk());
+    }
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/categories")
+            .header(HttpHeaders.AUTHORIZATION, authorization)
+            .header(HttpHeaders.ORIGIN, origin)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header(HttpHeaders.ACCEPT_LANGUAGE, ACCEPT_LANGUAGE)
+            .header(HttpHeaders.USER_AGENT, USER_AGENT))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin))
+        .andExpect(header().string(
+            HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+            containsString(HttpHeaders.RETRY_AFTER)
+        ))
+        .andExpect(jsonPath("$.status").value(429));
+
+    verify(tokenService, times(121)).extractUserId(authorization);
+    verify(findCategoriesUseCase, times(120)).query();
+  }
 
   @Test
   void shouldFindProductsByUserId() throws Exception {

@@ -33,7 +33,7 @@ import java.nio.charset.StandardCharsets;
  * 10 MB limit.</p>
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 public class JsonBodySizeLimitFilter extends OncePerRequestFilter {
 
   static final long MAX_JSON_BODY_BYTES = 64L * 1024L;
