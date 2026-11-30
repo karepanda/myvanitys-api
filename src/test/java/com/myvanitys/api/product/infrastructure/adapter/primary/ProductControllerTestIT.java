@@ -2,13 +2,14 @@ package com.myvanitys.api.product.infrastructure.adapter.primary;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -27,7 +28,10 @@ import com.myvanitys.api.common.AbstractIntegrationTest;
 import com.myvanitys.api.model.v1.AddReviewRequest;
 import com.myvanitys.api.model.v1.CategoryResponse;
 import com.myvanitys.api.model.v1.CreateProductRequest;
+import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
+import com.myvanitys.api.model.v1.ReviewPageResponse;
+import com.myvanitys.api.model.v1.ReviewResponse;
 import com.myvanitys.api.product.application.command.AddProductToMyVanityCommand;
 import com.myvanitys.api.product.application.command.AddReviewToProductCommand;
 import com.myvanitys.api.product.application.command.CreateProductCommand;
@@ -37,6 +41,7 @@ import com.myvanitys.api.product.application.port.primary.CreateProductUseCase;
 import com.myvanitys.api.product.application.port.primary.DeleteProductFromUserVanityUseCase;
 import com.myvanitys.api.product.application.port.primary.FindCategoriesUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductAllUseCase;
+import com.myvanitys.api.product.application.port.primary.FindProductReviewsUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductUserUseCase;
 import com.myvanitys.api.product.application.query.FindProductUserQuery;
 import com.myvanitys.api.product.application.usecase.AddReviewToProduct;
@@ -45,6 +50,7 @@ import com.myvanitys.api.product.domain.exception.ProductAlreadyInVanityExceptio
 import com.myvanitys.api.product.domain.exception.ProductNotFoundException;
 import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.CategoryCode;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
@@ -119,6 +125,12 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
 
     @Bean
     @Primary
+    public FindProductReviewsUseCase findProductReviewsUseCaseTest() {
+      return mock(FindProductReviewsUseCase.class);
+    }
+
+    @Bean
+    @Primary
     public AddProductToMyVanityUseCase addProductToMyVanityUseCaseTest() {
       return mock(AddProductToMyVanityUseCase.class);
     }
@@ -161,6 +173,9 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
   private FindProductAllUseCase findProductAllUseCase;
 
   @Autowired
+  private FindProductReviewsUseCase findProductReviewsUseCase;
+
+  @Autowired
   private AddProductToMyVanityUseCase addProductToMyVanityUseCase;
 
   @Autowired
@@ -172,7 +187,8 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
   @BeforeEach
   void setUp() {
     reset(findProductUserUseCase, productResponseMapper, findProductByTerm, findProductAllUseCase, createProductUseCase, tokenService,
-        addReviewToProduct, addProductToMyVanityUseCase, deleteProductFromUserVanityUseCase, findCategoriesUseCase);
+        addReviewToProduct, addProductToMyVanityUseCase, deleteProductFromUserVanityUseCase, findCategoriesUseCase,
+        findProductReviewsUseCase);
   }
 
   private static final String ACCEPT_LANGUAGE = "en-US";
@@ -188,10 +204,7 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
     String acceptLanguage = "en-US";
     String userAgent = "Mozilla/5.0 (Test)";
 
-    System.out.println("Test userId: " + userId);
-
     EntityId entityId = new EntityId(userId);
-    System.out.println("EntityId value: " + entityId.getValue());
 
     Category category = new Category(new EntityId(UUID.randomUUID()), "Test Category", CategoryCode.FACE);
     Category category2 = new Category(new EntityId(UUID.randomUUID()), "Test Category2", CategoryCode.EYES);
@@ -229,19 +242,27 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
 
     List<ProductResponse> responseProducts = Arrays.asList(
         new ProductResponse()
-            .id(UUID.fromString(domainProducts.get(0).getId().getValue().toString()))
+            .id(domainProducts.get(0).getId().getValue())
             .name(domainProducts.get(0).getName())
             .brand(domainProducts.get(0).getBrand())
             .colorHex(domainProducts.get(0).getColorHex()),
         new ProductResponse()
-            .id(UUID.fromString(domainProducts.get(1).getId().getValue().toString()))
+            .id(domainProducts.get(1).getId().getValue())
             .name(domainProducts.get(1).getName())
             .brand(domainProducts.get(1).getBrand())
             .colorHex(domainProducts.get(1).getColorHex())
     );
 
-    when(findProductUserUseCase.query(any(FindProductUserQuery.class))).thenReturn(domainProducts);
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(responseProducts);
+    Page<Product> domainPage = new Page<>(domainProducts, 0, 20, 2, 1);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(responseProducts)
+        .page(0)
+        .size(20)
+        .totalElements(2L)
+        .totalPages(1);
+
+    when(findProductUserUseCase.query(any(FindProductUserQuery.class))).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
     when(tokenService.extractUserId(anyString())).thenReturn(userId);
 
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/users/{userId}/products", userId)
@@ -253,13 +274,17 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("Authorization", "Bearer 4/P7q7W91"))
 
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(2)))
-        .andExpect(jsonPath("$[0].name").value("Product 1"))
-        .andExpect(jsonPath("$[0].brand").value("Brand 1"))
-        .andExpect(jsonPath("$[0].colorHex").value("#FF0000"))
-        .andExpect(jsonPath("$[1].name").value("Product 2"))
-        .andExpect(jsonPath("$[1].brand").value("Brand 2"))
-        .andExpect(jsonPath("$[1].colorHex").value("#00FF00"));
+        .andExpect(jsonPath("$.content", hasSize(2)))
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(20))
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(jsonPath("$.totalPages").value(1))
+        .andExpect(jsonPath("$.content[0].name").value("Product 1"))
+        .andExpect(jsonPath("$.content[0].brand").value("Brand 1"))
+        .andExpect(jsonPath("$.content[0].colorHex").value("#FF0000"))
+        .andExpect(jsonPath("$.content[1].name").value("Product 2"))
+        .andExpect(jsonPath("$.content[1].brand").value("Brand 2"))
+        .andExpect(jsonPath("$.content[1].colorHex").value("#00FF00"));
 
     verify(findProductUserUseCase).query(any(FindProductUserQuery.class));
   }
@@ -312,10 +337,18 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
     UUID flowId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
 
+    Page<Product> domainPage = new Page<>(Collections.emptyList(), 0, 20, 0, 0);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(Collections.emptyList())
+        .page(0)
+        .size(20)
+        .totalElements(0L)
+        .totalPages(0);
+
     when(findProductUserUseCase.query(any(FindProductUserQuery.class)))
-        .thenReturn(Collections.emptyList());
-    when(productResponseMapper.toResponseList(anyList()))
-        .thenReturn(Collections.emptyList());
+        .thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage))
+        .thenReturn(pageResponse);
     when(tokenService.extractUserId(anyString())).thenReturn(userId);
 
     // When/Then
@@ -327,7 +360,7 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("User-Agent", USER_AGENT)
             .header("Authorization", "Bearer 4/P7q7W91"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(0)));
+        .andExpect(jsonPath("$.content", hasSize(0)));
   }
 
   @Test
@@ -559,8 +592,16 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .averageRating(0.0f)
     );
 
-    when(findProductByTerm.query(searchTerm)).thenReturn(domainProducts);
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(responseProducts);
+    Page<Product> domainPage = new Page<>(domainProducts, 0, 20, 2, 1);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(responseProducts)
+        .page(0)
+        .size(20)
+        .totalElements(2L)
+        .totalPages(1);
+
+    when(findProductByTerm.query(searchTerm, 0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
 
     // When/Then
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
@@ -577,8 +618,8 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.content[1].name").value("Lipstick"))
         .andExpect(jsonPath("$.content[1].brand").value("Makeup Brand"));
 
-    verify(findProductByTerm).query(searchTerm);
-    verify(productResponseMapper).toResponseList(domainProducts);
+    verify(findProductByTerm).query(searchTerm, 0, 20);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
     verifyNoMoreInteractions(findProductByTerm, productResponseMapper);
   }
 
@@ -589,48 +630,16 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
     UUID flowId = UUID.randomUUID();
     final String searchTerm = "Makeup";
 
-    EntityId productId1 = new EntityId(UUID.randomUUID());
-    EntityId productId2 = new EntityId(UUID.randomUUID());
-    Category category = new Category(new EntityId(UUID.randomUUID()), "Test Category", CategoryCode.FACE);
+    Page<Product> domainPage = new Page<>(Collections.emptyList(), 0, 20, 0, 0);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(Collections.emptyList())
+        .page(0)
+        .size(20)
+        .totalElements(0L)
+        .totalPages(0);
 
-    List<Product> domainProducts = List.of(
-        Product.reconstruct(
-            productId1,
-            "name1",
-            "Brand1",
-            category,
-            "#FF0000",
-            new ArrayList<>(),
-            new HashSet<>()
-        ),
-        Product.reconstruct(
-            productId2,
-            "name2",
-            "Brand2",
-            category,
-            "#00FF00",
-            new ArrayList<>(),
-            new HashSet<>()
-        )
-    );
-
-    List<ProductResponse> responseProducts = List.of(
-        new ProductResponse()
-            .id(productId1.getValue())
-            .name("Makeup palette")
-            .brand("Brand X")
-            .colorHex("#FF0000")
-            .averageRating(0.0f),
-        new ProductResponse()
-            .id(productId2.getValue())
-            .name("Lipstick")
-            .brand("Makeup Brand")
-            .colorHex("#00FF00")
-            .averageRating(0.0f)
-    );
-
-    when(findProductByTerm.query(searchTerm)).thenReturn(Collections.emptyList());
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(responseProducts);
+    when(findProductByTerm.query(searchTerm, 0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
 
     // When/Then
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
@@ -643,8 +652,8 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content", hasSize(0)));
 
-    verify(findProductByTerm).query(searchTerm);
-    verify(productResponseMapper).toResponseList(Collections.emptyList());
+    verify(findProductByTerm).query(searchTerm, 0, 20);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
     verifyNoMoreInteractions(findProductByTerm, productResponseMapper);
 
   }
@@ -696,8 +705,16 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .averageRating(0.0f)
     );
 
-    when(findProductAllUseCase.query()).thenReturn(domainProducts);
-    when(productResponseMapper.toResponseList(domainProducts)).thenReturn(responseProducts);
+    Page<Product> domainPage = new Page<>(domainProducts, 0, 20, 2, 1);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(responseProducts)
+        .page(0)
+        .size(20)
+        .totalElements(2L)
+        .totalPages(1);
+
+    when(findProductAllUseCase.query(0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
 
     // When/Then
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
@@ -707,18 +724,18 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("Accept-Language", ACCEPT_LANGUAGE)
             .header("User-Agent", USER_AGENT))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(2)))
-        .andExpect(jsonPath("$[0].id").value(productId1.getValue().toString()))
-        .andExpect(jsonPath("$[0].name").value("Product 1"))
-        .andExpect(jsonPath("$[0].brand").value("Brand 1"))
-        .andExpect(jsonPath("$[0].colorHex").value("#FF0000"))
-        .andExpect(jsonPath("$[1].id").value(productId2.getValue().toString()))
-        .andExpect(jsonPath("$[1].name").value("Product 2"))
-        .andExpect(jsonPath("$[1].brand").value("Brand 2"))
-        .andExpect(jsonPath("$[1].colorHex").value("#00FF00"));
+        .andExpect(jsonPath("$.content", hasSize(2)))
+        .andExpect(jsonPath("$.content[0].id").value(productId1.getValue().toString()))
+        .andExpect(jsonPath("$.content[0].name").value("Product 1"))
+        .andExpect(jsonPath("$.content[0].brand").value("Brand 1"))
+        .andExpect(jsonPath("$.content[0].colorHex").value("#FF0000"))
+        .andExpect(jsonPath("$.content[1].id").value(productId2.getValue().toString()))
+        .andExpect(jsonPath("$.content[1].name").value("Product 2"))
+        .andExpect(jsonPath("$.content[1].brand").value("Brand 2"))
+        .andExpect(jsonPath("$.content[1].colorHex").value("#00FF00"));
 
-    verify(findProductAllUseCase).query();
-    verify(productResponseMapper).toResponseList(domainProducts);
+    verify(findProductAllUseCase).query(0, 20);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
     verifyNoMoreInteractions(findProductAllUseCase, productResponseMapper);
   }
 
@@ -728,8 +745,9 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
     UUID requestId = UUID.randomUUID();
     UUID flowId = UUID.randomUUID();
 
-    when(findProductAllUseCase.query()).thenReturn(Collections.emptyList());
-    when(productResponseMapper.toResponseList(Collections.emptyList())).thenReturn(Collections.emptyList());
+    when(findProductAllUseCase.query(0, 20)).thenReturn(new Page<>(Collections.emptyList(), 0, 20, 0, 0));
+    when(productResponseMapper.toProductPageResponse(any())).thenReturn(new ProductPageResponse()
+        .content(Collections.emptyList()).page(0).size(20).totalElements(0L).totalPages(0));
 
     // When/Then
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
@@ -739,10 +757,10 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("Accept-Language", ACCEPT_LANGUAGE)
             .header("User-Agent", USER_AGENT))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(0)));
+        .andExpect(jsonPath("$.content", hasSize(0)));
 
-    verify(findProductAllUseCase).query();
-    verify(productResponseMapper).toResponseList(Collections.emptyList());
+    verify(findProductAllUseCase).query(0, 20);
+    verify(productResponseMapper).toProductPageResponse(any());
     verifyNoMoreInteractions(findProductAllUseCase, productResponseMapper);
   }
 
@@ -752,7 +770,7 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
     UUID requestId = UUID.randomUUID();
     UUID flowId = UUID.randomUUID();
 
-    when(findProductAllUseCase.query()).thenThrow(new RuntimeException("Database connection error"));
+    when(findProductAllUseCase.query(0, 20)).thenThrow(new RuntimeException("Database connection error"));
 
     // When/Then
     mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
@@ -763,7 +781,7 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("User-Agent", USER_AGENT))
         .andExpect(status().isInternalServerError());
 
-    verify(findProductAllUseCase).query();
+    verify(findProductAllUseCase).query(0, 20);
     verifyNoMoreInteractions(findProductAllUseCase, productResponseMapper);
   }
 
@@ -954,5 +972,220 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             command.userId().equals(userId)
     ));
     verify(tokenService).extractUserId(anyString());
+  }
+
+  @Test
+  void shouldGetProductReviews() throws Exception {
+    // Given
+    UUID requestId = UUID.randomUUID();
+    UUID flowId = UUID.randomUUID();
+    UUID productId = UUID.randomUUID();
+
+    Review review = Review.createWithExistingId(
+        new EntityId(UUID.randomUUID()),
+        new EntityId(UUID.randomUUID()),
+        ReviewDetails.create(5, "Great product"));
+
+    Page<Review> domainPage = new Page<>(List.of(review), 0, 20, 1, 1);
+    ReviewPageResponse pageResponse = new ReviewPageResponse()
+        .content(List.of(new ReviewResponse()
+            .id(review.getId().getValue())
+            .rating(5)
+            .comment("Great product")))
+        .page(0)
+        .size(20)
+        .totalElements(1L)
+        .totalPages(1);
+
+    when(findProductReviewsUseCase.query(any(EntityId.class), eq(0), eq(20))).thenReturn(domainPage);
+    when(productResponseMapper.toReviewPageResponse(domainPage)).thenReturn(pageResponse);
+
+    // When/Then
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", requestId.toString())
+            .header("X-Flow-ID", flowId.toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content", hasSize(1)))
+        .andExpect(jsonPath("$.content[0].rating").value(5))
+        .andExpect(jsonPath("$.content[0].comment").value("Great product"))
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(20))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.totalPages").value(1));
+
+    verify(findProductReviewsUseCase).query(any(EntityId.class), eq(0), eq(20));
+    verify(productResponseMapper).toReviewPageResponse(domainPage);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSizeIsZero() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
+            .param("size", "0")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductAllUseCase);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSizeExceedsMax() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
+            .param("size", "101")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductAllUseCase);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenPageIsNegative() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
+            .param("page", "-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductAllUseCase);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenPageIsNotANumber() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
+            .param("page", "abc")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductAllUseCase);
+  }
+
+  @Test
+  void shouldReturnOkWhenSizeIsAtMax() throws Exception {
+    Page<Product> domainPage = new Page<>(Collections.emptyList(), 0, 100, 0, 0);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(Collections.emptyList())
+        .page(0)
+        .size(100)
+        .totalElements(0L)
+        .totalPages(0);
+
+    when(findProductAllUseCase.query(0, 100)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products")
+            .param("size", "100")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content", hasSize(0)));
+
+    verify(findProductAllUseCase).query(0, 100);
+    verify(productResponseMapper).toProductPageResponse(domainPage);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSearchSizeExceedsMax() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", "makeup")
+            .param("size", "101")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductByTerm);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenUserProductsPageIsNegative() throws Exception {
+    UUID userId = UUID.randomUUID();
+    when(tokenService.extractUserId(anyString())).thenReturn(userId);
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/users/{userId}/products", userId)
+            .param("page", "-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91"))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductUserUseCase);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenReviewsSizeIsZero() throws Exception {
+    UUID productId = UUID.randomUUID();
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/{productId}/reviews", productId)
+            .param("size", "0")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductReviewsUseCase);
+  }
+
+  @Test
+  void shouldReturnNotFoundWhenProductReviewsForMissingProduct() throws Exception {
+    UUID productId = UUID.randomUUID();
+    when(findProductReviewsUseCase.query(any(EntityId.class), eq(0), eq(20)))
+        .thenThrow(new ProductNotFoundException("Product not found with ID: " + productId));
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.type").value("https://api.myvanitys.com/problems/resource-not-found"))
+        .andExpect(jsonPath("$.title").value("Resource Not Found"));
+
+    verify(findProductReviewsUseCase).query(any(EntityId.class), eq(0), eq(20));
+  }
+
+  @Test
+  void shouldReturnForbiddenWhenPathUserIdDiffersFromAuthenticatedUser() throws Exception {
+    UUID otherUserId = UUID.randomUUID();
+    UUID authenticatedUserId = UUID.randomUUID();
+    when(tokenService.extractUserId(anyString())).thenReturn(authenticatedUserId);
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/users/{userId}/products", otherUserId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91"))
+        .andExpect(status().isForbidden());
+
+    verifyNoInteractions(findProductUserUseCase);
   }
 }

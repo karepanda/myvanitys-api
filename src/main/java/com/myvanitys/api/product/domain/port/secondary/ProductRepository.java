@@ -1,5 +1,6 @@
 package com.myvanitys.api.product.domain.port.secondary;
 
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.common.valueobject.EntityId;
 
@@ -27,6 +28,14 @@ public interface ProductRepository {
   Optional<Product> findById(EntityId productId);
 
   /**
+   * Check whether a product exists by its ID
+   *
+   * @param productId the product ID
+   * @return true if the product exists
+   */
+  boolean existsById(EntityId productId);
+
+  /**
    * Find a product by its name
    *
    * @param productName the product name
@@ -50,25 +59,32 @@ public interface ProductRepository {
   List<Product> findByUserId(UUID userId);
 
   /**
-   * Find all products
+   * Find a page of all products in a stable order.
    *
-   * @return list of all products
+   * @param page zero-based page index
+   * @param size maximum number of products per page
+   * @return a page of all products
    */
-  List<Product> findAll();
+  Page<Product> findAll(int page, int size);
 
   /**
-   * Find all products for a user, reconstructed with all reviews and no user relations.
+   * Find a page of all products for a user, reconstructed with their average rating and no reviews or user relations.
    *
    * @param userId the user ID
-   * @return list of products belonging to the user
+   * @param page zero-based page index
+   * @param size maximum number of products per page
+   * @return a page of products belonging to the user
    */
-  List<Product> findAllProductDetailsByUserId(UUID userId);
+  Page<Product> findAllProductDetailsByUserId(UUID userId, int page, int size);
 
   /**
-   * Find products whose name or brand contains the term, reconstructed with all reviews and no user relations.
+   * Find a page of products whose name or brand contains the term, reconstructed with their average rating and no
+   * reviews or user relations.
    *
    * @param term the search term
-   * @return list of matching products
+   * @param page zero-based page index
+   * @param size maximum number of products per page
+   * @return a page of matching products
    */
-  List<Product> searchProductDetailsByNameOrBrand(String term);
+  Page<Product> searchProductDetailsByNameOrBrand(String term, int page, int size);
 }

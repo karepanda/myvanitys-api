@@ -1,9 +1,12 @@
 package com.myvanitys.api.product.infrastructure.adapter.primary.mapper;
 
 import com.myvanitys.api.model.v1.CategoryResponse;
+import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
+import com.myvanitys.api.model.v1.ReviewPageResponse;
 import com.myvanitys.api.model.v1.ReviewResponse;
 import com.myvanitys.api.product.domain.model.Category;
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.common.valueobject.EntityId;
@@ -11,6 +14,9 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,7 +32,6 @@ public interface ProductResponseMapper {
    */
   @Mapping(source = "id.value", target = "id")
   @Mapping(source = "category", target = "category")
-  @Mapping(source = "reviews", target = "reviews")
   @Mapping(target = "averageRating", expression = "java(product.getAverageRating() > 0 ? (float)product.getAverageRating() : null)")
   @Mapping(target = "createdAt", ignore = true)
   ProductResponse toResponse(Product product);
@@ -65,10 +70,9 @@ public interface ProductResponseMapper {
    * @return API response object
    */
   @Mapping(source = "id.value", target = "id")
-  @Mapping(source = "productUserId.value", target = "userId")
   @Mapping(source = "rating", target = "rating")
   @Mapping(source = "comment", target = "comment")
-  @Mapping(target = "createdAt", ignore = true)
+  @Mapping(target = "createdAt", expression = "java(toOffsetDateTime(review.getCreatedAt()))")
   ReviewResponse toReviewResponse(Review review);
 
   /**
@@ -78,6 +82,36 @@ public interface ProductResponseMapper {
    * @return list of API response objects
    */
   List<ReviewResponse> toReviewResponseList(List<Review> reviews);
+
+  /**
+   * Converts a page of domain Products to a ProductPageResponse for the API.
+   *
+   * @param page page of domain objects
+   * @return API page response object
+   */
+  default ProductPageResponse toProductPageResponse(Page<Product> page) {
+    return new ProductPageResponse()
+        .content(toResponseList(page.content()))
+        .page(page.page())
+        .size(page.size())
+        .totalElements(page.totalElements())
+        .totalPages(page.totalPages());
+  }
+
+  /**
+   * Converts a page of domain Reviews to a ReviewPageResponse for the API.
+   *
+   * @param page page of domain objects
+   * @return API page response object
+   */
+  default ReviewPageResponse toReviewPageResponse(Page<Review> page) {
+    return new ReviewPageResponse()
+        .content(toReviewResponseList(page.content()))
+        .page(page.page())
+        .size(page.size())
+        .totalElements(page.totalElements())
+        .totalPages(page.totalPages());
+  }
 
   /**
    * Method to handle conversions from EntityId to UUID
@@ -93,5 +127,13 @@ public interface ProductResponseMapper {
   @Named("intToValidatedFloat")
   default Float intToValidatedFloat(int value) {
     return value > 0 ? (float) value : null;
+  }
+
+  /**
+   * Converts an Instant to an OffsetDateTime in UTC, or null for a null input.
+   */
+  @Named("toOffsetDateTime")
+  default OffsetDateTime toOffsetDateTime(Instant instant) {
+    return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
   }
 }

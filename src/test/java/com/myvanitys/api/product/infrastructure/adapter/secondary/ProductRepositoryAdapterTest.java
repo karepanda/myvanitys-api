@@ -20,11 +20,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mapstruct.factory.Mappers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
 import java.util.*;
@@ -32,6 +34,7 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -404,7 +407,7 @@ class ProductRepositoryAdapterTest {
   class FindAll {
 
     @Test
-    void when_thereAreProducts_then_returnsListOfAllProducts() {
+    void when_thereAreProducts_then_returnsPageOfAllProducts() {
       // Given
       final EntityId productEntityId1 = EntityId.newId();
       final EntityId productEntityId2 = EntityId.newId();
@@ -412,71 +415,69 @@ class ProductRepositoryAdapterTest {
       final ProductEntity productEntity1 = createValidProductEntity(productEntityId1.getValue(), "Product 1", "Brand 1");
       final ProductEntity productEntity2 = createValidProductEntity(productEntityId2.getValue(), "Product 2", "Brand 2");
 
-      when(jpaProductRepository.findAll()).thenReturn(List.of(productEntity1, productEntity2));
+      final PageImpl<ProductEntity> entityPage = new PageImpl<>(
+          List.of(productEntity1, productEntity2), PageRequest.of(0, 20), 2);
+
+      when(jpaProductRepository.findAll(any(Pageable.class))).thenReturn(entityPage);
+      when(jpaProductRepository.findAverageRatingsByProductIds(anyList()))
+          .thenReturn(List.<Object[]>of(new Object[]{productEntityId1.getValue(), 4.0}));
       when(categoryRepository.findById(new EntityId(categoryId))).thenReturn(Optional.of(category));
-      when(jpaProductRepository.findReviewsByProductId(productEntityId1.getValue())).thenReturn(List.of(reviewEntity));
-      when(jpaProductRepository.findReviewsByProductId(productEntityId2.getValue())).thenReturn(List.of(reviewEntity));
-      when(reviewMapper.toDomain(reviewEntity)).thenReturn(review);
-      when(productUserRepository.findByProductId(productEntityId1.getValue())).thenReturn(List.of());
-      when(productUserRepository.findByProductId(productEntityId2.getValue())).thenReturn(List.of());
 
       // When
-      final List<Product> result = target.findAll();
+      final Page<Product> result = target.findAll(0, 20);
 
       // Then
-      assertThat(result).hasSize(2);
-      verify(jpaProductRepository).findAll();
+      assertThat(result.content()).hasSize(2);
+      assertThat(result.totalElements()).isEqualTo(2L);
+      assertThat(result.content().get(0).getAverageRating()).isEqualTo(4);
+      assertThat(result.content().get(1).getAverageRating()).isZero();
+      verify(jpaProductRepository).findAll(any(Pageable.class));
+      verify(jpaProductRepository).findAverageRatingsByProductIds(
+          List.of(productEntityId1.getValue(), productEntityId2.getValue()));
       verify(categoryRepository, times(2)).findById(new EntityId(categoryId));
-      verify(jpaProductRepository).findReviewsByProductId(productEntityId1.getValue());
-      verify(jpaProductRepository).findReviewsByProductId(productEntityId2.getValue());
-      verify(reviewMapper, times(2)).toDomain(reviewEntity);
-      verify(productUserRepository).findByProductId(productEntityId1.getValue());
-      verify(productUserRepository).findByProductId(productEntityId2.getValue());
     }
 
     @Test
-    void when_noProductsExist_then_returnsEmptyList() {
+    void when_noProductsExist_then_returnsEmptyPage() {
       // Given
-      when(jpaProductRepository.findAll()).thenReturn(List.of());
+      final PageImpl<ProductEntity> entityPage = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+
+      when(jpaProductRepository.findAll(any(Pageable.class))).thenReturn(entityPage);
 
       // When
-      final List<Product> result = target.findAll();
+      final Page<Product> result = target.findAll(0, 20);
 
       // Then
-      assertThat(result).isEmpty();
-      verify(jpaProductRepository).findAll();
+      assertThat(result.content()).isEmpty();
+      verify(jpaProductRepository).findAll(any(Pageable.class));
+      verify(jpaProductRepository, never()).findAverageRatingsByProductIds(anyList());
       verify(categoryRepository, never()).findById(any());
-      verify(jpaProductRepository, never()).findReviewsByProductId(any());
-      verify(reviewMapper, never()).toDomain(any());
-      verify(productUserRepository, never()).findByProductId(any());
+    }
+
+    @Test
+    void when_offsetExceedsIntegerMax_then_returnsEmptyPageWithTotals() {
+      // Given
+      when(jpaProductRepository.count()).thenReturn(5L);
+
+      // When
+      final Page<Product> result = target.findAll(Integer.MAX_VALUE, 2);
+
+      // Then
+      assertThat(result.content()).isEmpty();
+      assertThat(result.totalElements()).isEqualTo(5L);
+      assertThat(result.totalPages()).isEqualTo(3);
+      verify(jpaProductRepository).count();
+      verify(jpaProductRepository, never()).findAll(any(Pageable.class));
+      verify(jpaProductRepository, never()).findAverageRatingsByProductIds(anyList());
     }
   }
 
   @Nested
-  @DisplayName("legacy product detail reads")
-  class LegacyProductDetailReads {
-
-    private ProductRepositoryAdapter adapterWithRealMapper() {
-      return new ProductRepositoryAdapter(
-          categoryRepository,
-          productUserRepository,
-          reviewRepository,
-          jpaProductRepository,
-          Mappers.getMapper(ProductMapper.class),
-          null,
-          productUserRelationMapper,
-          reviewMapper);
-    }
-
-    private Review reviewByDifferentUser(String comment) {
-      return Review.createWithExistingId(
-          EntityId.newId(),
-          EntityId.newId(),
-          ReviewDetails.of(5, comment, Instant.now(), Instant.now(), null));
-    }
+  @DisplayName("paged product detail reads")
+  class PagedProductDetailReads {
 
     @Test
-    void findAllProductDetailsByUserId_then_returnsAllReviewsAndNoRelations() {
+    void findAllProductDetailsByUserId_then_returnsAverageRatingAndNoReviews() {
       // Given
       final UUID userId = UUID.randomUUID();
       final UUID productId1 = UUID.randomUUID();
@@ -484,65 +485,58 @@ class ProductRepositoryAdapterTest {
       final ProductEntity productEntity1 = createValidProductEntity(productId1, "Product 1", "Brand 1");
       final ProductEntity productEntity2 = createValidProductEntity(productId2, "Product 2", "Brand 2");
 
-      // Two reviews written by different users must both be returned (all reviews, not filtered by the querying user)
-      final Review reviewFromUserA = reviewByDifferentUser("review from user A");
-      final Review reviewFromUserB = reviewByDifferentUser("review from user B");
+      final PageImpl<ProductEntity> entityPage = new PageImpl<>(
+          List.of(productEntity1, productEntity2), PageRequest.of(0, 20), 2);
 
-      when(jpaProductRepository.findByUserId(userId)).thenReturn(List.of(productEntity1, productEntity2));
+      when(jpaProductRepository.findByUserIdPaged(eq(userId), any(Pageable.class))).thenReturn(entityPage);
       when(categoryRepository.findById(any(EntityId.class))).thenReturn(Optional.of(category));
-      when(reviewRepository.findByProductId(new EntityId(productId1)))
-          .thenReturn(List.of(reviewFromUserA, reviewFromUserB));
-      when(reviewRepository.findByProductId(new EntityId(productId2))).thenReturn(List.of());
+      when(jpaProductRepository.findAverageRatingsByProductIds(anyList()))
+          .thenReturn(List.<Object[]>of(new Object[]{productId1, 5.0}));
 
       // When
-      final List<Product> result = adapterWithRealMapper().findAllProductDetailsByUserId(userId);
+      final Page<Product> result = target.findAllProductDetailsByUserId(userId, 0, 20);
 
       // Then
-      assertThat(result).hasSize(2);
+      assertThat(result.content()).hasSize(2);
 
-      final Product first = result.getFirst();
-      assertThat(first.getReviews()).containsExactly(reviewFromUserA, reviewFromUserB);
+      final Product first = result.content().get(0);
+      assertThat(first.getReviews()).isEmpty();
       assertThat(first.getUserRelations()).isEmpty();
+      assertThat(first.getAverageRating()).isEqualTo(5);
 
-      final Product second = result.get(1);
+      final Product second = result.content().get(1);
       assertThat(second.getReviews()).isEmpty();
       assertThat(second.getUserRelations()).isEmpty();
+      assertThat(second.getAverageRating()).isZero();
 
-      verify(jpaProductRepository).findByUserId(userId);
-      verify(reviewRepository).findByProductId(new EntityId(productId1));
-      verify(reviewRepository).findByProductId(new EntityId(productId2));
-      verify(jpaProductRepository, never()).findReviewsByProductIdAndUserId(any(), any());
+      verify(jpaProductRepository).findByUserIdPaged(eq(userId), any(Pageable.class));
+      verify(jpaProductRepository).findAverageRatingsByProductIds(List.of(productId1, productId2));
       verify(productUserRepository, never()).findByProductId(any(UUID.class));
     }
 
     @Test
-    void searchProductDetailsByNameOrBrand_then_returnsAllReviewsAndNoRelations() {
+    void searchProductDetailsByNameOrBrand_then_returnsAverageRatingAndNoReviews() {
       // Given
       final String term = "serum";
       final UUID productId = UUID.randomUUID();
       final ProductEntity productEntity = createValidProductEntity(productId, "Serum", "BrandY");
 
-      final Review reviewFromUserA = reviewByDifferentUser("search review A");
-      final Review reviewFromUserB = reviewByDifferentUser("search review B");
+      final PageImpl<ProductEntity> entityPage = new PageImpl<>(List.of(productEntity), PageRequest.of(0, 20), 1);
 
-      when(jpaProductRepository.searchByNameOrBrand(term)).thenReturn(List.of(productEntity));
+      when(jpaProductRepository.searchByNameOrBrandPaged(eq(term), any(Pageable.class))).thenReturn(entityPage);
       when(categoryRepository.findById(any(EntityId.class))).thenReturn(Optional.of(category));
-      when(reviewRepository.findByProductId(new EntityId(productId)))
-          .thenReturn(List.of(reviewFromUserA, reviewFromUserB));
+      when(jpaProductRepository.findAverageRatingsByProductIds(anyList())).thenReturn(List.of());
 
       // When
-      final List<Product> result = adapterWithRealMapper().searchProductDetailsByNameOrBrand(term);
+      final Page<Product> result = target.searchProductDetailsByNameOrBrand(term, 0, 20);
 
       // Then
-      assertThat(result).hasSize(1);
-
-      final Product product = result.getFirst();
-      assertThat(product.getReviews()).containsExactly(reviewFromUserA, reviewFromUserB);
+      assertThat(result.content()).hasSize(1);
+      final Product product = result.content().get(0);
+      assertThat(product.getReviews()).isEmpty();
       assertThat(product.getUserRelations()).isEmpty();
 
-      verify(jpaProductRepository).searchByNameOrBrand(term);
-      verify(reviewRepository).findByProductId(new EntityId(productId));
-      verify(jpaProductRepository, never()).findReviewsByProductIdAndUserId(any(), any());
+      verify(jpaProductRepository).searchByNameOrBrandPaged(eq(term), any(Pageable.class));
       verify(productUserRepository, never()).findByProductId(any(UUID.class));
     }
 
@@ -553,15 +547,53 @@ class ProductRepositoryAdapterTest {
       final UUID productId = UUID.randomUUID();
       final ProductEntity productEntity = createValidProductEntity(productId, "Product", "Brand");
 
-      when(jpaProductRepository.findByUserId(userId)).thenReturn(List.of(productEntity));
+      final PageImpl<ProductEntity> entityPage = new PageImpl<>(List.of(productEntity), PageRequest.of(0, 20), 1);
+
+      when(jpaProductRepository.findByUserIdPaged(eq(userId), any(Pageable.class))).thenReturn(entityPage);
+      when(jpaProductRepository.findAverageRatingsByProductIds(anyList())).thenReturn(List.of());
       when(categoryRepository.findById(any(EntityId.class))).thenReturn(Optional.empty());
 
       // When / Then
-      assertThatThrownBy(() -> adapterWithRealMapper().findAllProductDetailsByUserId(userId))
+      assertThatThrownBy(() -> target.findAllProductDetailsByUserId(userId, 0, 20))
           .isInstanceOf(CategoryNotFoundException.class)
           .hasMessageContaining("Category not found for product: " + productId);
 
-      verify(reviewRepository, never()).findByProductId(any(EntityId.class));
+      verify(jpaProductRepository).findAverageRatingsByProductIds(anyList());
+    }
+
+    @Test
+    void when_userReadOffsetExceedsIntegerMax_then_returnsEmptyPageWithTotals() {
+      // Given
+      final UUID userId = UUID.randomUUID();
+      when(jpaProductRepository.countByUserId(userId)).thenReturn(10L);
+
+      // When
+      final Page<Product> result = target.findAllProductDetailsByUserId(userId, Integer.MAX_VALUE, 2);
+
+      // Then
+      assertThat(result.content()).isEmpty();
+      assertThat(result.totalElements()).isEqualTo(10L);
+      assertThat(result.totalPages()).isEqualTo(5);
+      verify(jpaProductRepository).countByUserId(userId);
+      verify(jpaProductRepository, never()).findByUserIdPaged(any(), any());
+      verify(jpaProductRepository, never()).findAverageRatingsByProductIds(anyList());
+    }
+
+    @Test
+    void when_searchOffsetExceedsIntegerMax_then_returnsEmptyPageWithTotals() {
+      // Given
+      final String term = "serum";
+      when(jpaProductRepository.countByNameOrBrand(term)).thenReturn(0L);
+
+      // When
+      final Page<Product> result = target.searchProductDetailsByNameOrBrand(term, Integer.MAX_VALUE, 2);
+
+      // Then
+      assertThat(result.content()).isEmpty();
+      assertThat(result.totalElements()).isZero();
+      verify(jpaProductRepository).countByNameOrBrand(term);
+      verify(jpaProductRepository, never()).searchByNameOrBrandPaged(any(), any());
+      verify(jpaProductRepository, never()).findAverageRatingsByProductIds(anyList());
     }
   }
 }

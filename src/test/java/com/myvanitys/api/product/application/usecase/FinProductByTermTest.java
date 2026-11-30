@@ -1,5 +1,6 @@
 package com.myvanitys.api.product.application.usecase;
 
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.port.secondary.ProductRepository;
 import org.junit.jupiter.api.Nested;
@@ -26,38 +27,38 @@ class FinProductByTermTest {
     @Nested
     class Query {
         @Test
-        void when_termProvided_then_returnsProducts() {
+        void when_termProvided_then_returnsPageOfProducts() {
             // Arrange
             String searchTerm = "test";
             Product product1 = Product.newProduct("Product 1", "Brand 1", "#FF0000");
             Product product2 = Product.newProduct("Product 2", "Brand 2", "#00FF00");
-            List<Product> expectedProducts = List.of(product1, product2);
+            Page<Product> expectedPage = new Page<>(List.of(product1, product2), 0, 20, 2, 1);
 
-            when(productRepository.searchProductDetailsByNameOrBrand(searchTerm)).thenReturn(expectedProducts);
+            when(productRepository.searchProductDetailsByNameOrBrand(searchTerm, 0, 20)).thenReturn(expectedPage);
 
             // Act
-            List<Product> result = finProductByTerm.query(searchTerm);
+            Page<Product> result = finProductByTerm.query(searchTerm, 0, 20);
 
             // Assert
-            assertThat(result).isEqualTo(expectedProducts);
-            verify(productRepository).searchProductDetailsByNameOrBrand(searchTerm);
+            assertThat(result).isEqualTo(expectedPage);
+            verify(productRepository).searchProductDetailsByNameOrBrand(searchTerm, 0, 20);
             verifyNoMoreInteractions(productRepository);
         }
 
         @Test
-        void when_noProductsFound_then_returnsEmptyList() {
+        void when_noProductsFound_then_returnsEmptyPage() {
             // Arrange
             String searchTerm = "nonexistent";
-            List<Product> emptyProducts = List.of();
+            Page<Product> emptyPage = new Page<>(List.of(), 0, 20, 0, 0);
 
-            when(productRepository.searchProductDetailsByNameOrBrand(searchTerm)).thenReturn(emptyProducts);
+            when(productRepository.searchProductDetailsByNameOrBrand(searchTerm, 0, 20)).thenReturn(emptyPage);
 
             // Act
-            List<Product> result = finProductByTerm.query(searchTerm);
+            Page<Product> result = finProductByTerm.query(searchTerm, 0, 20);
 
             // Assert
-            assertThat(result).isEmpty();
-            verify(productRepository).searchProductDetailsByNameOrBrand(searchTerm);
+            assertThat(result.content()).isEmpty();
+            verify(productRepository).searchProductDetailsByNameOrBrand(searchTerm, 0, 20);
             verifyNoMoreInteractions(productRepository);
         }
     }

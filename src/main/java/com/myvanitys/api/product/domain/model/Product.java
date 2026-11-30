@@ -82,6 +82,17 @@ public class Product {
     return product;
   }
 
+  /**
+   * Reconstructs a product for a paginated read without loading its reviews, using an already computed average rating.
+   */
+  public static Product reconstructWithAverageRating(EntityId id, String name, String brand, Category category,
+      String colorHex, int averageRating) {
+    Objects.requireNonNull(category, "Category cannot be null for reconstructed products");
+    Product product = new Product(id, name, brand, category, colorHex);
+    product.averageRating = Math.max(0, averageRating);
+    return product;
+  }
+
   public void updateDetails(String name, String brand, Category category, String colorHex) {
     validateProductDetails(name, brand, colorHex);
     this.name = name;

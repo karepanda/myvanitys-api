@@ -8,20 +8,33 @@ import com.myvanitys.api.product.domain.exception.ProductValidationException;
 import com.myvanitys.api.product.domain.exception.ReviewValidationException;
 import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.net.URI;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +42,8 @@ import static org.mockito.Mockito.when;
 class GlobalExceptionHandlerTest {
     private static final URI VALIDATION_ERROR_TYPE =
         URI.create("https://api.myvanitys.com/problems/validation-error");
+    private static final URI RESOURCE_NOT_FOUND_TYPE =
+        URI.create("https://api.myvanitys.com/problems/resource-not-found");
     private static final URI PRODUCT_INSTANCE = URI.create("myvanitys/api/products/");
 
     private GlobalExceptionHandler exceptionHandler;
@@ -74,13 +89,14 @@ class GlobalExceptionHandlerTest {
         ProductNotFoundException ex = new ProductNotFoundException("Producto no encontrado");
 
         // Act
-        ResponseEntity<ProblemDetail> response = exceptionHandler.handleMissingHeaderExceptions(ex);
+        ResponseEntity<ProblemDetail> response = exceptionHandler.handleProductNotFoundException(ex);
 
         // Assert
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         ProblemDetail body = assertAndGetConsistentBody(response);
         assertEquals(404, body.getStatus());
-        assertEquals("Product Not Found", body.getTitle());
+        assertEquals(RESOURCE_NOT_FOUND_TYPE, body.getType());
+        assertEquals("Resource Not Found", body.getTitle());
         assertDetailContains(body, "Producto no encontrado");
     }
 
@@ -323,6 +339,84 @@ class GlobalExceptionHandlerTest {
         assertEquals(VALIDATION_ERROR_TYPE, body.getType());
         assertDetailContains(body, "Product is already associated with the user");
         assertEquals(PRODUCT_INSTANCE, body.getInstance());
+    }
+
+    @Test
+    void handleConstraintViolationException_DebeRetornarBadRequest() {
+        // Arrange
+        ConstraintViolationException ex = mock(ConstraintViolationException.class);
+        ConstraintViolation<?> violation = mock(ConstraintViolation.class);
+        Path path = mock(Path.class);
+        Path.Node node = mock(Path.Node.class);
+
+        Set<ConstraintViolation<?>> violations = new HashSet<>();
+        violations.add(violation);
+        when(ex.getConstraintViolations()).thenReturn(violations);
+        when(violation.getPropertyPath()).thenReturn(path);
+        when(violation.getMessage()).thenReturn("must be less than or equal to 100");
+        when(path.iterator()).thenReturn(Collections.singletonList(node).iterator());
+        when(node.getKind()).thenReturn(ElementKind.PARAMETER);
+        when(node.getName()).thenReturn("size");
+
+        // Act
+        ResponseEntity<ProblemDetail> response = exceptionHandler.handleConstraintViolationException(ex);
+
+        // Assert
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        ProblemDetail body = assertAndGetConsistentBody(response);
+        assertEquals(400, body.getStatus());
+        assertEquals("Validation Error", body.getTitle());
+        assertEquals(VALIDATION_ERROR_TYPE, body.getType());
+        assertEquals(PRODUCT_INSTANCE, body.getInstance());
+        assertDetailContains(body, "size", "must be less than or equal to 100");
+    }
+
+    @Test
+    void handleHandlerMethodValidationException_DebeRetornarBadRequest() {
+        // Arrange
+        HandlerMethodValidationException ex = mock(HandlerMethodValidationException.class);
+        ParameterValidationResult result = mock(ParameterValidationResult.class);
+        MethodParameter methodParameter = mock(MethodParameter.class);
+        MessageSourceResolvable error = mock(MessageSourceResolvable.class);
+
+        when(ex.getParameterValidationResults()).thenReturn(Collections.singletonList(result));
+        when(result.getMethodParameter()).thenReturn(methodParameter);
+        when(methodParameter.getParameterName()).thenReturn("size");
+        when(result.getResolvableErrors()).thenReturn(Collections.singletonList(error));
+        when(error.getDefaultMessage()).thenReturn("must be less than or equal to 100");
+
+        // Act
+        ResponseEntity<ProblemDetail> response = exceptionHandler.handleHandlerMethodValidationException(ex);
+
+        // Assert
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        ProblemDetail body = assertAndGetConsistentBody(response);
+        assertEquals(400, body.getStatus());
+        assertEquals("Validation Error", body.getTitle());
+        assertEquals(VALIDATION_ERROR_TYPE, body.getType());
+        assertEquals(PRODUCT_INSTANCE, body.getInstance());
+        assertDetailContains(body, "size", "must be less than or equal to 100");
+    }
+
+    @Test
+    void handleMethodArgumentTypeMismatchException_DebeRetornarBadRequest() {
+        // Arrange
+        MethodArgumentTypeMismatchException ex = mock(MethodArgumentTypeMismatchException.class);
+        when(ex.getName()).thenReturn("page");
+        doReturn(Integer.class).when(ex).getRequiredType();
+
+        // Act
+        ResponseEntity<ProblemDetail> response = exceptionHandler.handleMethodArgumentTypeMismatchException(ex);
+
+        // Assert
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        ProblemDetail body = assertAndGetConsistentBody(response);
+        assertEquals(400, body.getStatus());
+        assertEquals("Validation Error", body.getTitle());
+        assertEquals(VALIDATION_ERROR_TYPE, body.getType());
+        assertEquals(PRODUCT_INSTANCE, body.getInstance());
+        assertDetailContains(body, "page", "Integer");
+        assertDetailDoesNotContain(body, "abc");
     }
 
     private ProblemDetail assertAndGetConsistentBody(ResponseEntity<ProblemDetail> response) {

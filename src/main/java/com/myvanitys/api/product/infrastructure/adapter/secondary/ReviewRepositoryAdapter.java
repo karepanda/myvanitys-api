@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
 import com.myvanitys.api.product.domain.port.secondary.ReviewRepository;
 import com.myvanitys.api.common.valueobject.EntityId;
@@ -17,6 +18,9 @@ import com.myvanitys.api.product.infrastructure.persistence.repository.JpaReview
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -134,6 +138,37 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
     } catch (DataAccessException e) {
       throw new DatabaseException("Error finding reviews by user", e);
     }
+  }
+
+  @Override
+  public Page<Review> findPageByProductId(EntityId productId, int page, int size) {
+    try {
+      if (exceedsJpaOffsetLimit(page, size)) {
+        return emptyPageWithTotals(page, size, jpaReviewRepository.countByProductId(productId.getValue()));
+      }
+      Pageable pageable = PageRequest.of(page, size,
+          Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("reviewId")));
+      org.springframework.data.domain.Page<ReviewEntity> entityPage =
+          jpaReviewRepository.findPageByProductId(productId.getValue(), pageable);
+
+      List<Review> content = entityPage.getContent().stream()
+          .map(reviewMapper::toDomain)
+          .toList();
+
+      return new Page<>(content, entityPage.getNumber(), entityPage.getSize(),
+          entityPage.getTotalElements(), entityPage.getTotalPages());
+    } catch (DataAccessException e) {
+      throw new DatabaseException("Error finding reviews by product", e);
+    }
+  }
+
+  private static boolean exceedsJpaOffsetLimit(int page, int size) {
+    return (long) page * (long) size > Integer.MAX_VALUE;
+  }
+
+  private Page<Review> emptyPageWithTotals(int page, int size, long totalElements) {
+    int totalPages = size == 0 ? 1 : (int) Math.ceil((double) totalElements / (double) size);
+    return new Page<>(List.of(), page, size, totalElements, totalPages);
   }
 
   @Override

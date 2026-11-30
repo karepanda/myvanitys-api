@@ -5,8 +5,9 @@ import com.myvanitys.api.model.v1.AddReviewRequest;
 import com.myvanitys.api.model.v1.AddToVanityRequest;
 import com.myvanitys.api.model.v1.CategoryResponse;
 import com.myvanitys.api.model.v1.CreateProductRequest;
+import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
-import com.myvanitys.api.model.v1.ProductSearchResponse;
+import com.myvanitys.api.model.v1.ReviewPageResponse;
 import com.myvanitys.api.product.application.command.AddProductToMyVanityCommand;
 import com.myvanitys.api.product.application.command.AddReviewToProductCommand;
 import com.myvanitys.api.product.application.command.CreateProductCommand;
@@ -54,6 +55,8 @@ public class ProductController implements ProductsApiDelegate {
 
   private final FindCategoriesUseCase findCategoriesUseCase;
 
+  private final FindProductReviewsUseCase findProductReviewsUseCase;
+
   @Override
   public ResponseEntity<ProductResponse> createProduct(UUID xRequestID,
       UUID xFlowID,
@@ -81,12 +84,14 @@ public class ProductController implements ProductsApiDelegate {
   }
 
   @Override
-  public ResponseEntity<List<ProductResponse>> findProductsByUserId(
+  public ResponseEntity<ProductPageResponse> findProductsByUserId(
       UUID userId,
       UUID xRequestID,
       UUID xFlowID,
       String acceptLanguage,
-      String userAgent) {
+      String userAgent,
+      Integer page,
+      Integer size) {
 
     final EntityId authenticatedUserId = getUserId();
 
@@ -94,29 +99,27 @@ public class ProductController implements ProductsApiDelegate {
       return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
-    FindProductUserQuery query = new FindProductUserQuery(authenticatedUserId);
-    List<Product> domainProducts = findProductUserUseCase.query(query);
-    List<ProductResponse> responseProducts = productResponseMapper.toResponseList(domainProducts);
+    FindProductUserQuery query = new FindProductUserQuery(authenticatedUserId, page, size);
+    ProductPageResponse response = productResponseMapper.toProductPageResponse(findProductUserUseCase.query(query));
 
-    return ResponseEntity.ok(responseProducts);
+    return ResponseEntity.ok(response);
   }
 
   @Override
-  public ResponseEntity<ProductSearchResponse> searchProducts(
+  public ResponseEntity<ProductPageResponse> searchProducts(
       String query,
       UUID xRequestID,
       UUID xFlowID,
       String acceptLanguage,
-      String userAgent
+      String userAgent,
+      Integer page,
+      Integer size
   ) {
 
-    final List<Product> products = findProductByTerm.query(query);
+    ProductPageResponse response = productResponseMapper.toProductPageResponse(
+        findProductByTerm.query(query, page, size));
 
-    List<ProductResponse> responseProducts = productResponseMapper.toResponseList(products);
-
-    ProductSearchResponse productSearchResponse = new ProductSearchResponse().content(responseProducts);
-
-    return ResponseEntity.ok(productSearchResponse);
+    return ResponseEntity.ok(response);
   }
 
   @Override
@@ -145,6 +148,23 @@ public class ProductController implements ProductsApiDelegate {
   }
 
   @Override
+  public ResponseEntity<ReviewPageResponse> getProductReviews(
+      UUID productId,
+      UUID xRequestID,
+      UUID xFlowID,
+      String acceptLanguage,
+      String userAgent,
+      Integer page,
+      Integer size) {
+
+    EntityId productEntityId = new EntityId(productId);
+    ReviewPageResponse response = productResponseMapper.toReviewPageResponse(
+        findProductReviewsUseCase.query(productEntityId, page, size));
+
+    return ResponseEntity.ok(response);
+  }
+
+  @Override
   public ResponseEntity<ProductResponse> addProductToUserVanity(
       UUID productId,
       UUID xRequestID,
@@ -164,16 +184,18 @@ public class ProductController implements ProductsApiDelegate {
   }
 
   @Override
-  public ResponseEntity<List<ProductResponse>> getAllProductsWithCollectionStatus(
+  public ResponseEntity<ProductPageResponse> getAllProductsWithCollectionStatus(
       UUID xRequestID,
       UUID xFlowID,
       String acceptLanguage,
-      String userAgent) {
+      String userAgent,
+      Integer page,
+      Integer size) {
 
-    List<Product> domainProducts = findProductAllUseCase.query();
-    List<ProductResponse> responseProducts = productResponseMapper.toResponseList(domainProducts);
+    ProductPageResponse response = productResponseMapper.toProductPageResponse(
+        findProductAllUseCase.query(page, size));
 
-    return ResponseEntity.ok(responseProducts);
+    return ResponseEntity.ok(response);
   }
 
   @Override
@@ -211,6 +233,5 @@ public class ProductController implements ProductsApiDelegate {
     }
     return new EntityId(userIdValue);
   }
-
 
 }
