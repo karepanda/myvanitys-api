@@ -341,6 +341,40 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     assertThat(allIds).containsExactlyInAnyOrderElementsOf(matchingIds);
   }
 
+  @Test
+  @DisplayName("Given products whose names contain literal wildcard characters when searched by those characters then they are matched literally")
+  void givenLiteralWildcardProducts_whenSearchedByWildcardChar_thenOnlyLiteralMatchesReturn() {
+    // Given
+    Category category = seededCategory();
+    String token = "wildcard" + UUID.randomUUID().toString().replace("-", "");
+    Product percentProduct = persistProduct(category, "Discount 100% " + token, "AdapterBrand", "#AABBCC");
+    Product underscoreProduct = persistProduct(category, "A_B " + token, "AdapterBrand", "#AABBCC");
+    Product backslashProduct = persistProduct(category, "Path\\to " + token, "AdapterBrand", "#AABBCC");
+    Product plainProduct = persistProduct(category, "Plain " + token, "AdapterBrand", "#AABBCC");
+    flushAndClear();
+
+    // When / Then: '%' must be matched literally instead of matching every product
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("%", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(percentProduct.getId().getValue())
+        .doesNotContain(underscoreProduct.getId().getValue(), backslashProduct.getId().getValue(),
+            plainProduct.getId().getValue());
+
+    // '_' must be matched literally instead of matching any single character
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("_", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(underscoreProduct.getId().getValue())
+        .doesNotContain(percentProduct.getId().getValue(), backslashProduct.getId().getValue(),
+            plainProduct.getId().getValue());
+
+    // '\' (the escape character) must be matched literally
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("\\", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(backslashProduct.getId().getValue())
+        .doesNotContain(percentProduct.getId().getValue(), underscoreProduct.getId().getValue(),
+            plainProduct.getId().getValue());
+  }
+
   private String unique(String prefix) {
     return prefix + " " + UUID.randomUUID();
   }

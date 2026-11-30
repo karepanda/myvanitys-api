@@ -1188,4 +1188,176 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
 
     verifyNoInteractions(findProductUserUseCase);
   }
+
+  @Test
+  void shouldReturnBadRequestWhenReviewRatingOutOfRange() throws Exception {
+    UUID productId = UUID.randomUUID();
+    String ratingTooLow = new ObjectMapper().writeValueAsString(
+        new AddReviewRequest().rating(0).comment("Valid comment"));
+    String ratingTooHigh = new ObjectMapper().writeValueAsString(
+        new AddReviewRequest().rating(6).comment("Valid comment"));
+
+    mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91")
+            .content(ratingTooLow))
+        .andExpect(status().isBadRequest());
+
+    mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91")
+            .content(ratingTooHigh))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(addReviewToProduct);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenReviewCommentExceedsMaxLength() throws Exception {
+    UUID productId = UUID.randomUUID();
+    String body = new ObjectMapper().writeValueAsString(
+        new AddReviewRequest().rating(5).comment("a".repeat(501)));
+
+    mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/products/{productId}/reviews", productId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91")
+            .content(body))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(addReviewToProduct);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenProductColorHexHasInvalidFormat() throws Exception {
+    CreateProductRequest request = new CreateProductRequest()
+        .name("Test Product")
+        .brand("Test Brand")
+        .categoryId(UUID.randomUUID())
+        .colorHex("red");
+
+    mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/products")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91")
+            .content(new ObjectMapper().writeValueAsString(request)))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(createProductUseCase);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSearchQueryIsTooShort() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", "a")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductByTerm);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSearchQueryIsTooLong() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", "a".repeat(101))
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductByTerm);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSearchQueryIsTooShortAfterTrimming() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", " a ")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductByTerm);
+  }
+
+  @Test
+  void shouldReturnBadRequestWhenSearchQueryIsOnlyWhitespace() throws Exception {
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", "   ")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(findProductByTerm);
+  }
+
+  @Test
+  void shouldAcceptSearchQueryWhoseRawLengthExceeds100WhenTrimmedIsValid() throws Exception {
+    String query = "a".repeat(100) + "  ";
+    Page<Product> domainPage = new Page<>(List.of(), 0, 20, 0, 0);
+    ProductPageResponse pageResponse = new ProductPageResponse()
+        .content(List.of())
+        .page(0)
+        .size(20)
+        .totalElements(0L)
+        .totalPages(0);
+
+    when(findProductByTerm.query(query, 0, 20)).thenReturn(domainPage);
+    when(productResponseMapper.toProductPageResponse(domainPage)).thenReturn(pageResponse);
+
+    mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/products/search")
+            .param("query", query)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT))
+        .andExpect(status().isOk());
+
+    verify(findProductByTerm).query(query, 0, 20);
+  }
+
+  @Test
+  void shouldReturnPayloadTooLargeWhenJsonBodyExceedsLimit() throws Exception {
+    String oversizedBody = "{\"name\":\"" + "a".repeat(70 * 1024)
+        + "\",\"brand\":\"Brand\",\"categoryId\":\"" + UUID.randomUUID()
+        + "\",\"colorHex\":\"#FFFFFF\"}";
+
+    mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/products")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", UUID.randomUUID().toString())
+            .header("X-Flow-ID", UUID.randomUUID().toString())
+            .header("Accept-Language", ACCEPT_LANGUAGE)
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer 4/P7q7W91")
+            .content(oversizedBody))
+        .andExpect(status().isPayloadTooLarge());
+
+    verifyNoInteractions(createProductUseCase);
+  }
 }
