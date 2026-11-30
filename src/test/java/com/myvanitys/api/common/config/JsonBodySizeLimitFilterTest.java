@@ -1,13 +1,10 @@
 package com.myvanitys.api.common.config;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,6 +17,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class JsonBodySizeLimitFilterTest {
 
@@ -92,7 +93,8 @@ class JsonBodySizeLimitFilterTest {
     filter.doFilter(request, response, chain);
 
     HttpServletRequestWrapper wrapped = (HttpServletRequestWrapper) chain.getRequest();
-    assertThat(drain(wrapped.getInputStream())).isEqualTo(body.length);
+      assert wrapped != null;
+      assertThat(drain(wrapped.getInputStream())).isEqualTo(body.length);
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
   }
 
@@ -120,7 +122,7 @@ class JsonBodySizeLimitFilterTest {
     }
 
     @Override
-    public int read(byte[] buffer, int offset, int length) {
+    public int read(byte @NonNull [] buffer, int offset, int length) {
       return delegate.read(buffer, offset, length);
     }
 
