@@ -5,7 +5,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.myvanitys.api.common.GlobalExceptionHandler;
 import com.myvanitys.api.rest.v1.ProductsApiController;
 import com.myvanitys.api.rest.v1.ProductsApiDelegate;
 import org.junit.jupiter.api.Test;
@@ -21,9 +20,9 @@ import java.util.UUID;
 
 /**
  * Proves the streamed (chunked / unknown {@code Content-Length}) path of {@link JsonBodySizeLimitFilter}
- * end to end: a body that overflows while being read by the message converter is translated by
- * {@code GlobalExceptionHandler} into the documented 413 {@code application/problem+json}, and the
- * delegate (controller) is never invoked.
+ * end to end: the filter reads the oversized body up to the limit and writes the documented 413
+ * {@code application/problem+json} itself, before the request reaches the controller, so the
+ * delegate is never invoked.
  */
 class JsonBodySizeLimitFilterStreamingTest {
 
@@ -35,7 +34,6 @@ class JsonBodySizeLimitFilterStreamingTest {
 
     MockMvc mvc = MockMvcBuilders
         .standaloneSetup(new ProductsApiController(delegate))
-        .setControllerAdvice(new GlobalExceptionHandler())
         .addFilters(new JsonBodySizeLimitFilter(objectMapper))
         .build();
 
