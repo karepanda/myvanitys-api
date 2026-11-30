@@ -1,13 +1,17 @@
 package com.myvanitys.api.common.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
@@ -17,11 +21,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 class JsonBodySizeLimitFilterTest {
+
+  private static final int PAYLOAD_TOO_LARGE = 413;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -33,14 +35,11 @@ class JsonBodySizeLimitFilterTest {
     request.setContentType(MediaType.TEXT_PLAIN_VALUE);
     request.setContent("not json".getBytes(StandardCharsets.UTF_8));
     MockHttpServletResponse response = new MockHttpServletResponse();
-    boolean[] invoked = { false };
+    MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(request, response, (req, res) -> {
-      invoked[0] = true;
-      assertThat(req).isSameAs(request);
-    });
+    filter.doFilter(request, response, chain);
 
-    assertThat(invoked[0]).isTrue();
+    assertThat(chain.getRequest()).isSameAs(request);
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
   }
 
@@ -50,12 +49,12 @@ class JsonBodySizeLimitFilterTest {
     request.setContentType(MediaType.APPLICATION_JSON_VALUE);
     request.setContent(new byte[(int) JsonBodySizeLimitFilter.MAX_JSON_BODY_BYTES + 1]);
     MockHttpServletResponse response = new MockHttpServletResponse();
-    boolean[] invoked = { false };
+    MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(request, response, (req, res) -> invoked[0] = true);
+    filter.doFilter(request, response, chain);
 
-    assertThat(invoked[0]).isFalse();
-    assertThat(response.getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE.value());
+    assertThat(chain.getRequest()).isNull();
+    assertThat(response.getStatus()).isEqualTo(PAYLOAD_TOO_LARGE);
     assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
     assertThat(response.getContentAsString(StandardCharsets.UTF_8))
         .contains("https://api.myvanitys.com/problems/payload-too-large")
@@ -71,12 +70,12 @@ class JsonBodySizeLimitFilterTest {
     when(request.getInputStream()).thenReturn(
         new ByteArrayServletInputStream(new byte[(int) JsonBodySizeLimitFilter.MAX_JSON_BODY_BYTES + 1]));
     MockHttpServletResponse response = new MockHttpServletResponse();
-    boolean[] invoked = { false };
+    MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(request, response, (req, res) -> invoked[0] = true);
+    filter.doFilter(request, response, chain);
 
-    assertThat(invoked[0]).isFalse();
-    assertThat(response.getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE.value());
+    assertThat(chain.getRequest()).isNull();
+    assertThat(response.getStatus()).isEqualTo(PAYLOAD_TOO_LARGE);
     assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
   }
 
@@ -88,15 +87,12 @@ class JsonBodySizeLimitFilterTest {
     byte[] body = "{\"code\":\"x\"}".getBytes(StandardCharsets.UTF_8);
     when(request.getInputStream()).thenReturn(new ByteArrayServletInputStream(body));
     MockHttpServletResponse response = new MockHttpServletResponse();
-    boolean[] invoked = { false };
+    MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(request, response, (req, res) -> {
-      invoked[0] = true;
-      HttpServletRequestWrapper wrapped = (HttpServletRequestWrapper) req;
-      assertThat(drain(wrapped.getInputStream())).isEqualTo(body.length);
-    });
+    filter.doFilter(request, response, chain);
 
-    assertThat(invoked[0]).isTrue();
+    HttpServletRequestWrapper wrapped = (HttpServletRequestWrapper) chain.getRequest();
+    assertThat(drain(wrapped.getInputStream())).isEqualTo(body.length);
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
   }
 
@@ -124,7 +120,7 @@ class JsonBodySizeLimitFilterTest {
     }
 
     @Override
-    public int read(byte @NonNull [] buffer, int offset, int length) {
+    public int read(byte[] buffer, int offset, int length) {
       return delegate.read(buffer, offset, length);
     }
 

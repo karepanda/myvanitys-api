@@ -12,7 +12,6 @@ import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotF
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductMapper;
-import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductUserRelationMapper;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ReviewMapper;
 import com.myvanitys.api.product.infrastructure.persistence.repository.JpaProductRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,9 +54,6 @@ class ProductRepositoryAdapterTest {
 
   @Mock
   private ProductMapper productMapper;
-
-  @Mock
-  private ProductUserRelationMapper productUserRelationMapper;
 
   @Mock
   private ReviewMapper reviewMapper;

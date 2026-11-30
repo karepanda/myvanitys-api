@@ -25,9 +25,7 @@ import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
-import com.myvanitys.api.product.infrastructure.persistence.mapper.CategoryMapper;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductMapper;
-import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductUserRelationMapper;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ReviewMapper;
 import com.myvanitys.api.product.infrastructure.persistence.repository.JpaProductRepository;
 import lombok.AllArgsConstructor;
@@ -53,10 +51,6 @@ public class ProductRepositoryAdapter implements ProductRepository {
   private final JpaProductRepository jpaProductRepository;
 
   private final ProductMapper productMapper;
-
-  private final CategoryMapper categoryMapper;
-
-  private final ProductUserRelationMapper productUserRelationMapper;
 
   private final ReviewMapper reviewMapper;
 

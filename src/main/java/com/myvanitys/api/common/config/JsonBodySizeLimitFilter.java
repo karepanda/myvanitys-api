@@ -63,7 +63,7 @@ public class JsonBodySizeLimitFilter extends OncePerRequestFilter {
       return;
     }
 
-    byte[] body = readUpTo(request.getInputStream(), (int) MAX_JSON_BODY_BYTES + 1);
+    byte[] body = readBodyUpToLimit(request.getInputStream());
     if (body.length > MAX_JSON_BODY_BYTES) {
       writePayloadTooLarge(request, response);
       return;
@@ -87,11 +87,12 @@ public class JsonBodySizeLimitFilter extends OncePerRequestFilter {
   }
 
   /**
-   * Reads at most {@code limit} bytes from the stream, stopping as soon as the limit is reached.
-   * The returned array has at most {@code limit} bytes, so a length of {@code limit} indicates the
-   * body is at least that large (and therefore over the configured maximum).
+   * Reads at most one byte more than the configured maximum, stopping as soon as that bound is
+   * reached. A returned array longer than {@link #MAX_JSON_BODY_BYTES} indicates the body is over
+   * the limit.
    */
-  private static byte[] readUpTo(ServletInputStream inputStream, int limit) throws IOException {
+  private static byte[] readBodyUpToLimit(ServletInputStream inputStream) throws IOException {
+    int limit = (int) MAX_JSON_BODY_BYTES + 1;
     ByteArrayOutputStream buffer = new ByteArrayOutputStream(limit);
     byte[] chunk = new byte[8192];
     int remaining = limit;

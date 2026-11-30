@@ -1356,7 +1356,7 @@ class ProductControllerTestIT extends AbstractIntegrationTest {
             .header("User-Agent", USER_AGENT)
             .header("Authorization", "Bearer 4/P7q7W91")
             .content(oversizedBody))
-        .andExpect(status().isPayloadTooLarge());
+        .andExpect(status().is(413));
 
     verifyNoInteractions(createProductUseCase);
   }

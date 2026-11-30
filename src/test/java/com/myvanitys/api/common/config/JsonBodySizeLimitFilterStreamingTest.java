@@ -41,15 +41,15 @@ class JsonBodySizeLimitFilterStreamingTest {
         + "\",\"brand\":\"Brand\",\"categoryId\":\"" + UUID.randomUUID()
         + "\",\"colorHex\":\"#FFFFFF\"}").getBytes(StandardCharsets.UTF_8);
 
-    mvc.perform(chunkedPost("/myvanitys/api/v1/products", oversizedBody))
-        .andExpect(status().isPayloadTooLarge())
+    mvc.perform(chunkedPost(oversizedBody))
+        .andExpect(status().is(413))
         .andExpect(jsonPath("$.type").value("https://api.myvanitys.com/problems/payload-too-large"))
         .andExpect(jsonPath("$.title").value("Payload Too Large"));
 
     verifyNoInteractions(delegate);
   }
 
-  private static RequestBuilder chunkedPost(String uri, byte[] body) {
+  private static RequestBuilder chunkedPost(byte[] body) {
     return servletContext -> {
       MockHttpServletRequest request = new MockHttpServletRequest(servletContext) {
         @Override
@@ -63,7 +63,7 @@ class JsonBodySizeLimitFilterStreamingTest {
         }
       };
       request.setMethod("POST");
-      request.setRequestURI(uri);
+      request.setRequestURI("/myvanitys/api/v1/products");
       request.setContentType(MediaType.APPLICATION_JSON_VALUE);
       request.addHeader("X-Request-ID", UUID.randomUUID().toString());
       request.addHeader("X-Flow-ID", UUID.randomUUID().toString());
