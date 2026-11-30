@@ -25,9 +25,7 @@ import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
-import com.myvanitys.api.product.infrastructure.persistence.mapper.CategoryMapper;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductMapper;
-import com.myvanitys.api.product.infrastructure.persistence.mapper.ProductUserRelationMapper;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ReviewMapper;
 import com.myvanitys.api.product.infrastructure.persistence.repository.JpaProductRepository;
 import lombok.AllArgsConstructor;
@@ -53,10 +51,6 @@ public class ProductRepositoryAdapter implements ProductRepository {
   private final JpaProductRepository jpaProductRepository;
 
   private final ProductMapper productMapper;
-
-  private final CategoryMapper categoryMapper;
-
-  private final ProductUserRelationMapper productUserRelationMapper;
 
   private final ReviewMapper reviewMapper;
 
@@ -227,15 +221,27 @@ public class ProductRepositoryAdapter implements ProductRepository {
   @Override
   public Page<Product> searchProductDetailsByNameOrBrand(String term, int page, int size) {
     try {
+      String escapedTerm = escapeLikeWildcards(term);
       if (exceedsJpaOffsetLimit(page, size)) {
-        return emptyPageWithTotals(page, size, jpaProductRepository.countByNameOrBrand(term));
+        return emptyPageWithTotals(page, size, jpaProductRepository.countByNameOrBrand(escapedTerm));
       }
       Pageable pageable = PageRequest.of(page, size, Sort.by("productId"));
-      return mapEntityPageToDomainPage(jpaProductRepository.searchByNameOrBrandPaged(term, pageable));
+      return mapEntityPageToDomainPage(jpaProductRepository.searchByNameOrBrandPaged(escapedTerm, pageable));
     } catch (DataAccessException e) {
       log.error("Error searching products: {}", e.getMessage(), e);
       throw DatabaseException.queryError("Search products", e);
     }
+  }
+
+  /**
+   * Escapes LIKE wildcards ({@code %}, {@code _}) and the escape character itself ({@code \}) so a
+   * user-provided search term is matched literally rather than interpreted as a wildcard pattern.
+   */
+  private static String escapeLikeWildcards(String term) {
+    if (term == null) {
+      return null;
+    }
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   /**

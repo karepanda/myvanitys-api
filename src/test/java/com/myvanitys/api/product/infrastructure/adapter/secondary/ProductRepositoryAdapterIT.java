@@ -1,31 +1,20 @@
 package com.myvanitys.api.product.infrastructure.adapter.secondary;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Stream;
-
 import com.myvanitys.api.common.valueobject.EntityId;
-import com.myvanitys.api.product.domain.model.Category;
-import com.myvanitys.api.product.domain.model.CategoryCode;
-import com.myvanitys.api.product.domain.model.Page;
-import com.myvanitys.api.product.domain.model.Product;
-import com.myvanitys.api.product.domain.model.ProductUserRelation;
-import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.*;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
 import com.myvanitys.api.product.infrastructure.exception.RepositoryResourceNotFoundException;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductUserEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
 
@@ -182,7 +171,7 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     // When / Then: search by a unique term avoids any Flyway seed match
     Page<Product> searchResults = productRepositoryAdapter.searchProductDetailsByNameOrBrand(token, 0, 20);
     assertThat(searchResults.content()).hasSize(1);
-    Product searchHit = searchResults.content().get(0);
+    Product searchHit = searchResults.content().getFirst();
     assertThat(searchHit.getId().getValue()).isEqualTo(targetId);
     assertThat(searchHit.getCategory().categoryId().getValue()).isEqualTo(category.categoryId().getValue());
     assertThat(searchHit.getCategory().name()).isEqualTo(category.name());
@@ -339,6 +328,40 @@ class ProductRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
         .toList();
 
     assertThat(allIds).containsExactlyInAnyOrderElementsOf(matchingIds);
+  }
+
+  @Test
+  @DisplayName("Given products whose names contain literal wildcard characters when searched by those characters then they are matched literally")
+  void givenLiteralWildcardProducts_whenSearchedByWildcardChar_thenOnlyLiteralMatchesReturn() {
+    // Given
+    Category category = seededCategory();
+    String token = "wildcard" + UUID.randomUUID().toString().replace("-", "");
+    Product percentProduct = persistProduct(category, "Discount 100% " + token, "AdapterBrand", "#AABBCC");
+    Product underscoreProduct = persistProduct(category, "A_B " + token, "AdapterBrand", "#AABBCC");
+    Product backslashProduct = persistProduct(category, "Path\\to " + token, "AdapterBrand", "#AABBCC");
+    Product plainProduct = persistProduct(category, "Plain " + token, "AdapterBrand", "#AABBCC");
+    flushAndClear();
+
+    // When / Then: '%' must be matched literally instead of matching every product
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("%", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(percentProduct.getId().getValue())
+        .doesNotContain(underscoreProduct.getId().getValue(), backslashProduct.getId().getValue(),
+            plainProduct.getId().getValue());
+
+    // '_' must be matched literally instead of matching any single character
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("_", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(underscoreProduct.getId().getValue())
+        .doesNotContain(percentProduct.getId().getValue(), backslashProduct.getId().getValue(),
+            plainProduct.getId().getValue());
+
+    // '\' (the escape character) must be matched literally
+    assertThat(productRepositoryAdapter.searchProductDetailsByNameOrBrand("\\", 0, 20).content())
+        .extracting(product -> product.getId().getValue())
+        .contains(backslashProduct.getId().getValue())
+        .doesNotContain(percentProduct.getId().getValue(), underscoreProduct.getId().getValue(),
+            plainProduct.getId().getValue());
   }
 
   private String unique(String prefix) {

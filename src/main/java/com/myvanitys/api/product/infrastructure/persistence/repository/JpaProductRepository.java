@@ -40,7 +40,7 @@ public interface JpaProductRepository extends JpaRepository<ProductEntity, UUID>
   /**
    * Finds products whose name or brand contains the term, ignoring case.
    */
-  @Query("SELECT p FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%'))")
+  @Query("SELECT p FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\' OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\'")
   List<ProductEntity> searchByNameOrBrand(@Param("term") String term);
 
   @Query("SELECT p FROM ProductEntity p JOIN CategoryEntity c ON p.categoryId = c.categoryId WHERE c.name = :categoryName")
@@ -64,7 +64,7 @@ public interface JpaProductRepository extends JpaRepository<ProductEntity, UUID>
   /**
    * Finds a page of products whose name or brand contains the term, ignoring case.
    */
-  @Query("SELECT p FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%'))")
+  @Query("SELECT p FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\' OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\'")
   Page<ProductEntity> searchByNameOrBrandPaged(@Param("term") String term, Pageable pageable);
 
   /**
@@ -84,6 +84,6 @@ public interface JpaProductRepository extends JpaRepository<ProductEntity, UUID>
   /**
    * Counts the products whose name or brand contains the term, ignoring case.
    */
-  @Query("SELECT COUNT(p) FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%'))")
+  @Query("SELECT COUNT(p) FROM ProductEntity p WHERE LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\' OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%')) ESCAPE '\\'")
   long countByNameOrBrand(@Param("term") String term);
 }
