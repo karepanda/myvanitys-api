@@ -112,8 +112,39 @@ class PerUserRateLimitFilterTest {
     assertThat(exchange.chain().getRequest()).isNotNull();
   }
 
+  @Test
+  void doFilter_whenReadLimitIsExhausted_thenHealthProbeIsStillServed() throws Exception {
+    for (int requestNumber = 1; requestNumber <= 121; requestNumber++) {
+      exchange("GET");
+    }
+
+    Exchange health = exchange("GET", "/actuator/health");
+    Exchange readiness = exchange("GET", "/actuator/health/readiness");
+
+    assertThat(health.response().getStatus()).isEqualTo(HttpStatus.OK.value());
+    assertThat(health.chain().getRequest()).isNotNull();
+    assertThat(readiness.response().getStatus()).isEqualTo(HttpStatus.OK.value());
+    assertThat(readiness.chain().getRequest()).isNotNull();
+  }
+
+  @Test
+  void doFilter_whenCorsPreflightRequest_thenSkipsRateLimiting() throws Exception {
+    for (int requestNumber = 1; requestNumber <= 31; requestNumber++) {
+      exchange("DELETE");
+    }
+
+    Exchange preflight = exchange("OPTIONS", "/api/v1/products");
+
+    assertThat(preflight.response().getStatus()).isEqualTo(HttpStatus.OK.value());
+    assertThat(preflight.chain().getRequest()).isNotNull();
+  }
+
   private Exchange exchange(String method) throws Exception {
-    MockHttpServletRequest request = new MockHttpServletRequest(method, "/api/v1/products");
+    return exchange(method, "/api/v1/products");
+  }
+
+  private Exchange exchange(String method, String path) throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest(method, path);
     MockHttpServletResponse response = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
     filter.doFilter(request, response, chain);

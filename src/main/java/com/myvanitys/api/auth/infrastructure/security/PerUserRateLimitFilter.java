@@ -3,6 +3,7 @@ package com.myvanitys.api.auth.infrastructure.security;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.myvanitys.api.auth.infrastructure.config.RateLimitProperties;
+import com.myvanitys.api.common.config.FilterOrder;
 import com.myvanitys.api.model.v1.ProblemDetail;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
@@ -12,7 +13,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -34,8 +34,10 @@ import java.util.concurrent.TimeUnit;
  * not accumulate indefinitely.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 4)
+@Order(FilterOrder.PER_USER_RATE_LIMIT)
 public class PerUserRateLimitFilter extends OncePerRequestFilter {
+
+  private static final String ACTUATOR_HEALTH_PREFIX = "/actuator/health";
 
   private static final Duration REFILL_PERIOD = Duration.ofMinutes(1);
 
@@ -63,6 +65,17 @@ public class PerUserRateLimitFilter extends OncePerRequestFilter {
         .build();
     this.readLimit = perMinuteLimit(properties.getReadsPerMinute());
     this.writeLimit = perMinuteLimit(properties.getWritesPerMinute());
+  }
+
+  @Override
+  protected boolean shouldNotFilter(HttpServletRequest request) {
+    // CORS preflight and health probes are unauthenticated and must not be rate limited.
+    if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+      return true;
+    }
+
+    String path = contextRelativePath(request);
+    return path.equals(ACTUATOR_HEALTH_PREFIX) || path.startsWith(ACTUATOR_HEALTH_PREFIX + "/");
   }
 
   @Override
@@ -127,6 +140,15 @@ public class PerUserRateLimitFilter extends OncePerRequestFilter {
         .instance(URI.create(request.getRequestURI()));
 
     objectMapper.writeValue(response.getWriter(), problem);
+  }
+
+  private String contextRelativePath(HttpServletRequest request) {
+    String contextPath = request.getContextPath();
+    String uri = request.getRequestURI();
+    if (contextPath != null && !contextPath.isBlank() && uri.startsWith(contextPath)) {
+      return uri.substring(contextPath.length());
+    }
+    return uri;
   }
 
   private record UserBuckets(Bucket reads, Bucket writes) {
