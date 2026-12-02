@@ -104,6 +104,7 @@ class ReviewEntityMapperTest {
   }
 
   @Test
+  @SuppressWarnings("DataFlowIssue")
   void createReviewEntity_withNullProductUserId_shouldThrowException() {
     // Arrange
     int rating = 5;
@@ -146,14 +147,4 @@ class ReviewEntityMapperTest {
     assertEquals(productUserId.getValue(), result.getProductUserId());
   }
 
-  @Test
-  void createReviewEntity_withNullComment_shouldThrowException() {
-    // Arrange
-    int rating = 5;
-    String comment = "Gran producto";
-
-    // Act & Assert
-    assertThrows(NullPointerException.class, () ->
-        mapper.createReviewEntity(null, rating, comment));
-  }
 }

@@ -19,7 +19,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   @Test
   void shouldSaveAndRetrieveProductWithReviews() {
     // Given
-    CategoryEntity category = createSampleCategory("Test Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
     jpaCategoryRepository.flush();
 
@@ -88,10 +88,10 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   @Test
   void shouldFindAllProducts() {
     // Given
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
-    CategoryEntity category1 = createSampleCategory("Some Category");
+    CategoryEntity category1 = getSeededCategory();
     CategoryEntity savedCategory1 = jpaCategoryRepository.save(category1);
 
     ProductEntity product = createSampleProduct("Unique Product Name", "Brand X", savedCategory);
@@ -110,7 +110,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   @Test
   void shouldFindProductByName() {
     // Given
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
     ProductEntity product = createSampleProduct("Unique Product Name", "Brand X", savedCategory);
@@ -137,7 +137,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   @Test
   void shouldFindProductByBrand() {
     // Given
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
     ProductEntity product = createSampleProduct("Some Product", "Unique Brand Name", savedCategory);
@@ -260,7 +260,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   @Test
   void shouldDeleteProduct() {
     // Given
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
     ProductEntity product = createSampleProduct("Product to Delete", "Brand to Delete", savedCategory);
@@ -279,7 +279,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   void shouldFindByNameOrBrandWhenExistNameReturn() {
     // Given
     final String searchTerm = "Unique Product Name";
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
     ProductEntity product = createSampleProduct(searchTerm, Strings.EMPTY, savedCategory);
@@ -297,7 +297,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
   void shouldFindByNameOrBrandWhenExistBrandReturn() {
     // Given
     final String searchTerm = "Unique Product Brand";
-    CategoryEntity category = createSampleCategory("Some Category");
+    CategoryEntity category = getSeededCategory();
     CategoryEntity savedCategory = jpaCategoryRepository.save(category);
 
     ProductEntity product = createSampleProduct(Strings.EMPTY, searchTerm, savedCategory);
@@ -310,7 +310,7 @@ class JpaProductRepositoryIT extends AbstractJpaProductTest {
     assertTrue(foundProduct.stream().allMatch(productEntity -> productEntity.getBrand().equals(searchTerm)));
   }
 
-  private CategoryEntity createSampleCategory(String name) {
+  private CategoryEntity getSeededCategory() {
     // The category catalog is fixed to the eight Flyway-seeded rows (code is CHECK-constrained and
     // unique), so reuse an existing seeded category instead of inserting an arbitrary one.
     return jpaCategoryRepository.findByName("Face")
