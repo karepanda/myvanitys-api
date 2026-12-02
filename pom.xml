@@ -4,6 +4,17 @@
   <modelVersion>4.0.0</modelVersion>
   <repositories>
     <repository>
+      <id>central</id>
+      <name>Maven Central</name>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
       <id>github</id>
       <name>GitHub karepanda Apache Maven Packages</name>
       <url>https://maven.pkg.github.com/karepanda/myvanitys-api-spec</url>

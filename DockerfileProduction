@@ -13,9 +13,19 @@ COPY .mvn .mvn
 # Download dependencies using GitHub Packages credentials supplied as BuildKit secrets
 RUN --mount=type=secret,id=github_username,required=true \
     --mount=type=secret,id=github_token,required=true \
-    GITHUB_USERNAME="$(cat /run/secrets/github_username)" \
-    GITHUB_TOKEN="$(cat /run/secrets/github_token)" \
-    mvn -B -ntp dependency:go-offline -s .mvn/settings.xml
+    export GITHUB_USERNAME="$(cat /run/secrets/github_username)" \
+           GITHUB_TOKEN="$(cat /run/secrets/github_token)"; \
+    for attempt in 1 2 3; do \
+      if mvn -B -U -ntp dependency:go-offline -s .mvn/settings.xml; then \
+        exit 0; \
+      fi; \
+      if [ "$attempt" -eq 3 ]; then \
+        echo "Maven dependency resolution failed after 3 attempts."; \
+        exit 1; \
+      fi; \
+      echo "Maven dependency resolution failed; retrying in $((attempt * 10)) seconds."; \
+      sleep "$((attempt * 10))"; \
+    done
 
 # Copy source code and compile
 COPY src src
