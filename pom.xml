@@ -23,7 +23,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.1.3</version>
     <relativePath /> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.myvanitys</groupId>
@@ -34,29 +34,17 @@
 
   <properties>
     <java.version>25</java.version>
-    <byte-buddy.version>1.17.7</byte-buddy.version>
     <myvanitys-api-spec.version>2.0.0-SNAPSHOT</myvanitys-api-spec.version>
     <!-- Direct Failsafe runs do not execute JaCoCo's pre-integration-test phase. -->
     <failsafeArgLine/>
-    <!-- Security overrides: Spring Boot 4.1.1 is the latest 4.1.x release, so the remaining
-         flagged CVEs are cleared by pinning these BOM properties above the versions it manages. -->
-    <!-- Tomcat 11.0.24 (Spring Boot 4.1.1 default) has three critical CVEs
-         (CVE-2026-65905, CVE-2026-65182, CVE-2026-68525), all fixed in 11.0.25. -->
-    <tomcat.version>11.0.27</tomcat.version>
-    <!-- Jackson 3 databind 3.1.5 (Spring Boot 4.1.1 default) has five CVEs
-         (CVE-2026-91777, CVE-2026-91776, CVE-2026-83557, CVE-2026-68497, CVE-2026-19032),
-         all fixed in 3.1.7. -->
-    <jackson-bom.version>3.1.7</jackson-bom.version>
-    <!-- Logback 1.5.38 is affected by CVE-2026-19880. Logback 1.6.3 contains the
-         original fix; 1.6.5 also contains the related follow-up security fix. -->
+    <!-- Security overrides: Spring Boot 4.1.3 already manages the Spring Framework (7.0.11),
+         Jackson 3 (3.1.8), Netty (4.2.20.Final), JsonSmart (2.6.1), Hibernate Validator
+         (9.1.6.Final) and Byte Buddy (1.18.17) lines, so the old overrides for those were
+         removed to avoid downgrading below the parent. Only dependencies still behind a
+         patched release are pinned here. -->
+    <!-- Logback is pinned above the Spring Boot 4.1.x managed 1.5.x line; the 1.6.x line is
+         required for the flagged advisory fix. -->
     <logback.version>1.6.5</logback.version>
-    <!-- Netty 4.2.17.Final is affected by the HTTP, HTTP/2, HTTP/3, and QUIC CVEs
-         reported against this project. They are fixed in 4.2.18.Final. -->
-    <netty.version>4.2.19.Final</netty.version>
-    <!-- pgJDBC 42.7.14 fixes CVE-2026-107314 and CVE-2026-107315. -->
-    <postgresql.version>42.7.14</postgresql.version>
-    <!-- Hibernate Validator 9.1.3 (Spring Boot 4.1.1 default) is affected by CVE-2026-93879, fixed in 9.1.5.Final. -->
-    <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
   </properties>
 
   <dependencyManagement>
