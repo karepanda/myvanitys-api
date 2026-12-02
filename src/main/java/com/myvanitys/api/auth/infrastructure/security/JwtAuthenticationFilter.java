@@ -2,6 +2,7 @@ package com.myvanitys.api.auth.infrastructure.security;
 
 import com.myvanitys.api.common.UnauthorizedException;
 import com.myvanitys.api.common.config.CorrelationIdFilter;
+import com.myvanitys.api.common.config.FilterOrder;
 import com.myvanitys.api.model.v1.ProblemDetail;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -12,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -35,7 +35,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 3)
+@Order(FilterOrder.JWT_AUTHENTICATION)
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 

@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,7 @@ import java.nio.charset.StandardCharsets;
  * 10 MB limit.</p>
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 2)
+@Order(FilterOrder.JSON_BODY_SIZE_LIMIT)
 public class JsonBodySizeLimitFilter extends OncePerRequestFilter {
 
   static final long MAX_JSON_BODY_BYTES = 64L * 1024L;
