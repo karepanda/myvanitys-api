@@ -82,6 +82,31 @@
         <artifactId>objenesis</artifactId>
         <version>3.4</version>
       </dependency>
+      <!-- WireMock (wiremock-jetty12) imports its own Jetty BOMs that pin the EE10 artifacts
+           to 12.0.x. Spring Boot's jetty.version only manages the core Jetty line (jetty-bom
+           does not contain the EE10 modules), so they are pinned here to the latest 12.0.x
+           patch. Staying on the 12.0.x line keeps WireMock on the EE10 major it was built
+           against; this is test scope only. -->
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-servlet</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-servlets</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-webapp</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty</groupId>
+        <artifactId>jetty-ee</artifactId>
+        <version>12.0.41</version>
+      </dependency>
       <!-- ASM versions before 9.11 are affected by the resource-exhaustion CVEs
            reported by Mend. Use 9.11.1, which fixes a regression in 9.11. -->
       <dependency>
