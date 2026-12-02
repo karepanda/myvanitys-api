@@ -173,7 +173,13 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
 
   @Override
   public List<Review> findByProductUserId(EntityId productUserId) {
-    return List.of();
+    try {
+      return jpaReviewRepository.findByProductUserId(productUserId.getValue()).stream()
+          .map(reviewMapper::toDomain)
+          .toList();
+    } catch (DataAccessException e) {
+      throw new DatabaseException("Error finding reviews by product-user relation", e);
+    }
   }
 
   @Override

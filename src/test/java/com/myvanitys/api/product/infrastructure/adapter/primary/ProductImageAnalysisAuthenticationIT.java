@@ -1,24 +1,7 @@
 package com.myvanitys.api.product.infrastructure.adapter.primary;
 
-import static org.hamcrest.Matchers.blankOrNullString;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.handler;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import io.jsonwebtoken.Jwts;
 import io.zonky.test.db.AutoConfigureEmbeddedDatabase;
-import java.security.Key;
-import java.time.Instant;
-import java.util.Base64;
-import java.util.Date;
-import java.util.UUID;
-import javax.crypto.SecretKey;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +15,19 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import javax.crypto.SecretKey;
+import java.security.Key;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 @SpringBootTest(properties = {
     "spring.docker.compose.enabled=false",
     "spring.datasource.url=jdbc:postgresql://localhost/unused",
@@ -40,7 +36,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
     "spring.flyway.enabled=true",
     "spring.jpa.hibernate.ddl-auto=validate"
 })
-@AutoConfigureMockMvc(addFilters = true)
+@AutoConfigureMockMvc()
 @ActiveProfiles("test")
 @AutoConfigureEmbeddedDatabase(provider = AutoConfigureEmbeddedDatabase.DatabaseProvider.EMBEDDED)
 class ProductImageAnalysisAuthenticationIT {

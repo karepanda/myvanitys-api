@@ -1,18 +1,15 @@
 package com.myvanitys.api.product.infrastructure.persistence.mapper;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
-import java.util.UUID;
-
-import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.common.valueobject.EntityId;
+import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductUserEntity;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class ReviewEntityMapperTest {
 
@@ -49,7 +46,7 @@ class ReviewEntityMapperTest {
   @Test
   void toProductUserRelation_withNullEntity_shouldReturnNull() {
     // Act
-    ProductUserRelation result = mapper.toProductUserRelation((ProductUserEntity) null);
+    ProductUserRelation result = mapper.toProductUserRelation(null);
 
     // Assert
     assertNull(result);

@@ -1,9 +1,10 @@
 package com.myvanitys.api.auth.infrastructure.security;
 
-import java.util.UUID;
-
+import lombok.Getter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.RequestScope;
+
+import java.util.UUID;
 
 /**
  * Holds the authenticated user id for the current HTTP request.
@@ -13,17 +14,14 @@ import org.springframework.web.context.annotation.RequestScope;
  * Authorization header. The request scope (backed by Spring's request attributes) ensures the
  * value is isolated per request and never leaks across the servlet container's thread pool.</p>
  */
+@Getter
 @Component
 @RequestScope
 public class AuthenticatedUserContext {
 
   private UUID userId;
 
-  public UUID getUserId() {
-    return userId;
-  }
-
-  public void setUserId(UUID userId) {
+    public void setUserId(UUID userId) {
     this.userId = userId;
   }
 }

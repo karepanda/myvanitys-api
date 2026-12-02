@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @EnableConfigurationProperties(GoogleClientProperties.class)
 public class MyVanitysApiApplication {
 
-  public static void main(String[] args) {
+  static void main(String[] args) {
     SpringApplication.run(MyVanitysApiApplication.class, args);
   }
 

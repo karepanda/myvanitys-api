@@ -83,7 +83,7 @@ class ReviewRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
   }
 
   @Test
-  @DisplayName("Given reviews on known relations when looked up by product and user then only the matching reviews are returned")
+  @DisplayName("Given reviews on known relations when looked up by relation, product, and user then only matching reviews return")
   void givenReviewsOnKnownRelations_whenLookedUp_thenOnlyMatchingReviewsReturned() {
     // Given
     Category category = seededCategory();
@@ -110,6 +110,11 @@ class ReviewRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
           assertThat(reloaded.getRating()).isEqualTo(5);
           assertThat(reloaded.getComment()).isEqualTo("Review A1");
         });
+
+    // When / Then: findByProductUserId
+    assertThat(reviewRepositoryAdapter.findByProductUserId(relationA1.getId()))
+        .extracting(found -> found.getId().getValue())
+        .containsExactly(reviewA1.getId().getValue());
 
     // When / Then: findByProductId
     List<Review> reviewsForProductA = reviewRepositoryAdapter.findByProductId(productA.getId());
