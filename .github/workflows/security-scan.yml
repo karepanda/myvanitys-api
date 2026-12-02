@@ -93,7 +93,22 @@ jobs:
             ${{ runner.os }}-maven-
 
       - name: Build application
-        run: mvn -B -ntp -DskipTests package
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw -B -ntp \
+              -DskipTests package; then
+              exit 0
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "Maven build failed after 3 attempts."
+              exit 1
+            fi
+
+            echo "Maven build failed; retrying in $((attempt * 20)) seconds."
+            sleep $((attempt * 20))
+          done
         env:
           MAVEN_USERNAME: ${{ github.actor }}
           MAVEN_PASSWORD: ${{ secrets.PACKAGES_TOKEN }}
