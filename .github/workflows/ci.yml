@@ -35,8 +35,8 @@ jobs:
           java-version: ${{ steps.java-version.outputs.version }}
           distribution: 'temurin'
           server-id: github
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
+          server-username-env-var: MAVEN_USERNAME
+          server-password-env-var: MAVEN_PASSWORD
 
       - name: Cache Maven dependencies
         uses: actions/cache@v6
