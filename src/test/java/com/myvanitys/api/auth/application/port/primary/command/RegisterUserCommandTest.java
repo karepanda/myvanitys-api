@@ -18,7 +18,7 @@ class RegisterUserCommandTest {
             // Arrange
             String provider = "google";
             String code = "auth-code";
-            String redirectUri = "http://example.com/callback";
+            String redirectUri = "https://example.com/callback";
             Instant registrationDate = Instant.now();
 
             // Act

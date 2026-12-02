@@ -40,6 +40,12 @@ jwt:
   expiration: 3600  # 1 hour in seconds (no milliseconds)
   issuer: "myvanitys"
 
+rate-limit:
+  reads-per-minute: ${RATE_LIMIT_READS_PER_MINUTE:120}
+  writes-per-minute: ${RATE_LIMIT_WRITES_PER_MINUTE:30}
+  maximum-users: ${RATE_LIMIT_MAXIMUM_USERS:10000}
+  idle-expiration: ${RATE_LIMIT_IDLE_EXPIRATION:2m}
+
 # Info endpoint
 info:
   app:

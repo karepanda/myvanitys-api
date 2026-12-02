@@ -4,6 +4,17 @@
   <modelVersion>4.0.0</modelVersion>
   <repositories>
     <repository>
+      <id>central</id>
+      <name>Maven Central</name>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
       <id>github</id>
       <name>GitHub karepanda Apache Maven Packages</name>
       <url>https://maven.pkg.github.com/karepanda/myvanitys-api-spec</url>
@@ -12,7 +23,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.1.3</version>
     <relativePath /> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.myvanitys</groupId>
@@ -23,29 +34,23 @@
 
   <properties>
     <java.version>25</java.version>
-    <byte-buddy.version>1.17.7</byte-buddy.version>
     <myvanitys-api-spec.version>2.0.0-SNAPSHOT</myvanitys-api-spec.version>
     <!-- Direct Failsafe runs do not execute JaCoCo's pre-integration-test phase. -->
     <failsafeArgLine/>
-    <!-- Security overrides: Spring Boot 4.1.1 is the latest 4.1.x release, so the remaining
-         flagged CVEs are cleared by pinning these BOM properties above the versions it manages. -->
-    <!-- Tomcat 11.0.24 (Spring Boot 4.1.1 default) has three critical CVEs
-         (CVE-2026-65905, CVE-2026-65182, CVE-2026-68525), all fixed in 11.0.25. -->
-    <tomcat.version>11.0.27</tomcat.version>
-    <!-- Jackson 3 databind 3.1.5 (Spring Boot 4.1.1 default) has five CVEs
-         (CVE-2026-91777, CVE-2026-91776, CVE-2026-83557, CVE-2026-68497, CVE-2026-19032),
-         all fixed in 3.1.7. -->
-    <jackson-bom.version>3.1.7</jackson-bom.version>
-    <!-- Logback 1.5.38 is affected by CVE-2026-19880. Logback 1.6.3 contains the
-         original fix; 1.6.5 also contains the related follow-up security fix. -->
-    <logback.version>1.6.5</logback.version>
-    <!-- Netty 4.2.17.Final is affected by the HTTP, HTTP/2, HTTP/3, and QUIC CVEs
-         reported against this project. They are fixed in 4.2.18.Final. -->
-    <netty.version>4.2.19.Final</netty.version>
-    <!-- pgJDBC 42.7.14 fixes CVE-2026-107314 and CVE-2026-107315. -->
-    <postgresql.version>42.7.14</postgresql.version>
-    <!-- Hibernate Validator 9.1.3 (Spring Boot 4.1.1 default) is affected by CVE-2026-93879, fixed in 9.1.5.Final. -->
-    <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
+    <!-- Security overrides: Spring Boot 4.1.3 already manages the Spring Framework (7.0.11),
+         Jackson 3 (3.1.8), Netty (4.2.20.Final), JsonSmart (2.6.1), Hibernate Validator
+         (9.1.6.Final) and Byte Buddy (1.18.17) lines, so those overrides are gone. Only
+         dependencies still behind a patched release are pinned here. -->
+    <!-- Tomcat 11.0.27 (the 4.1.3 default) is flagged; 11.0.29 is the next published patch
+         (11.0.28 was never released). -->
+    <tomcat.version>11.0.29</tomcat.version>
+    <!-- pgJDBC 42.7.14 (the 4.1.3 default) is flagged; 42.7.15 is the next published patch. -->
+    <postgresql.version>42.7.15</postgresql.version>
+    <!-- Logback 1.6.5 is flagged; 1.6.6 is the version the Spring Boot 4.2 line ships. -->
+    <logback.version>1.6.6</logback.version>
+    <!-- commons-codec 1.21.0 (the 4.1.3 default) is flagged; 1.22.1 is the version the
+         Spring Boot 4.2 line ships. -->
+    <commons-codec.version>1.22.1</commons-codec.version>
   </properties>
 
   <dependencyManagement>
@@ -58,17 +63,49 @@
         <scope>import</scope>
       </dependency>
       <!-- Jackson 2 is only present transitively via io.jsonwebtoken:jjwt-jackson (JWT JSON
-           serialization). It cannot be removed (jjwt ships no Jackson 3 module), so it is pinned
-           to 2.21.7 to clear the same databind CVEs fixed for Jackson 3 above. -->
+           serialization). Spring Boot 4 does not manage Jackson 2, so it is pinned here to
+           2.21.8, the patch that clears the flagged databind advisory. -->
       <dependency>
         <groupId>com.fasterxml.jackson.core</groupId>
         <artifactId>jackson-databind</artifactId>
-        <version>2.21.7</version>
+        <version>2.21.8</version>
       </dependency>
       <dependency>
         <groupId>com.fasterxml.jackson.core</groupId>
         <artifactId>jackson-core</artifactId>
-        <version>2.21.7</version>
+        <version>2.21.8</version>
+      </dependency>
+      <!-- Objenesis is pulled by Mockito (test scope) and is not managed by Spring Boot; pin
+           the first patched release above the flagged 3.3. -->
+      <dependency>
+        <groupId>org.objenesis</groupId>
+        <artifactId>objenesis</artifactId>
+        <version>3.4</version>
+      </dependency>
+      <!-- WireMock (wiremock-jetty12) imports its own Jetty BOMs that pin the EE10 artifacts
+           to 12.0.x. Spring Boot's jetty.version only manages the core Jetty line (jetty-bom
+           does not contain the EE10 modules), so they are pinned here to the latest 12.0.x
+           patch. Staying on the 12.0.x line keeps WireMock on the EE10 major it was built
+           against; this is test scope only. -->
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-servlet</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-servlets</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty.ee10</groupId>
+        <artifactId>jetty-ee10-webapp</artifactId>
+        <version>12.0.41</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jetty</groupId>
+        <artifactId>jetty-ee</artifactId>
+        <version>12.0.41</version>
       </dependency>
       <!-- ASM versions before 9.11 are affected by the resource-exhaustion CVEs
            reported by Mend. Use 9.11.1, which fixes a regression in 9.11. -->
@@ -92,6 +129,16 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>com.bucket4j</groupId>
+      <artifactId>bucket4j_jdk17-core</artifactId>
+      <version>8.21.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.github.ben-manes.caffeine</groupId>
+      <artifactId>caffeine</artifactId>
     </dependency>
 
     <dependency>

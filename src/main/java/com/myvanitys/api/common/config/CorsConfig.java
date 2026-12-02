@@ -1,7 +1,10 @@
 package com.myvanitys.api.common.config;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
@@ -21,12 +24,17 @@ public class CorsConfig implements WebMvcConfigurer {
         )
         .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
         .allowedHeaders("*")
+        .exposedHeaders(
+            "Authorization",
+            CorrelationIdFilter.CORRELATION_ID_HEADER,
+            HttpHeaders.RETRY_AFTER
+        )
         .allowCredentials(true)
         .maxAge(3600);
   }
 
   @Bean
-  public CorsFilter corsFilter() {
+  public FilterRegistrationBean<CorsFilter> corsFilterRegistration() {
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     CorsConfiguration config = new CorsConfiguration();
 
@@ -45,9 +53,14 @@ public class CorsConfig implements WebMvcConfigurer {
 
     config.addExposedHeader(CorrelationIdFilter.CORRELATION_ID_HEADER);
 
+    config.addExposedHeader(HttpHeaders.RETRY_AFTER);
+
     config.setMaxAge(3600L);
 
     source.registerCorsConfiguration("/**", config);
-    return new CorsFilter(source);
+    FilterRegistrationBean<CorsFilter> registration =
+        new FilterRegistrationBean<>(new CorsFilter(source));
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+    return registration;
   }
 }

@@ -32,9 +32,6 @@ import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -495,7 +492,7 @@ class ProductRepositoryAdapterTest {
       // Then
       assertThat(result.content()).hasSize(2);
 
-      final Product first = result.content().get(0);
+      final Product first = result.content().getFirst();
       assertThat(first.getReviews()).isEmpty();
       assertThat(first.getUserRelations()).isEmpty();
       assertThat(first.getAverageRating()).isEqualTo(5);
@@ -528,7 +525,7 @@ class ProductRepositoryAdapterTest {
 
       // Then
       assertThat(result.content()).hasSize(1);
-      final Product product = result.content().get(0);
+      final Product product = result.content().getFirst();
       assertThat(product.getReviews()).isEmpty();
       assertThat(product.getUserRelations()).isEmpty();
 

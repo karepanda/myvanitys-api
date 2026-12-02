@@ -39,7 +39,7 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
   @Transactional
   public Review save(Review review) {
     try {
-      final EntityId productUserId = getEntityId(review);
+      validateProductUserExists(review);
 
       ReviewEntity entity = reviewMapper.toEntity(review);
 
@@ -57,29 +57,30 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
     }
   }
 
-  private EntityId getEntityId(Review review) {
+  private void validateProductUserExists(Review review) {
     EntityId productUserId = review.getProductUserId();
     UUID productUserUUID = productUserId.getValue();
 
     jpaProductUserRepository.findById(productUserUUID)
         .orElseThrow(() -> new EntityNotFoundException(
             "ProductUser relation not found for review: " + review.getId().getValue()));
-    return productUserId;
   }
 
   @Override
   public Optional<Review> findById(EntityId reviewId) {
     try {
       UUID uuid = reviewId.getValue();
-      return jpaReviewRepository.findById(uuid)
-          .flatMap(reviewEntity -> {
-            UUID productUserUUID = reviewEntity.getProductUserId();
-            return jpaProductUserRepository.findById(productUserUUID)
-                .map(productUserEntity -> {
-                  EntityId productUserEntityId = new EntityId(productUserUUID);
-                  return reviewMapper.toDomain(reviewEntity);
-                });
-          });
+      Optional<ReviewEntity> reviewEntity = jpaReviewRepository.findById(uuid);
+      if (reviewEntity.isEmpty()) {
+        return Optional.empty();
+      }
+
+      UUID productUserUUID = reviewEntity.get().getProductUserId();
+      if (jpaProductUserRepository.findById(productUserUUID).isEmpty()) {
+        return Optional.empty();
+      }
+
+      return reviewEntity.map(reviewMapper::toDomain);
     } catch (DataAccessException e) {
       throw new DatabaseException("Error finding review", e);
     }
@@ -106,11 +107,10 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
       return productUserEntities.stream()
           .flatMap(productUserEntity -> {
             UUID productUserUUID = productUserEntity.getProductUserId();
-            EntityId productUserEntityId = new EntityId(productUserUUID);
 
             return jpaReviewRepository.findByProductUserId(productUserUUID)
                 .stream()
-                .map(reviewEntity -> reviewMapper.toDomain(reviewEntity));
+                .map(reviewMapper::toDomain);
           })
           .toList();
     } catch (DataAccessException e) {
@@ -128,11 +128,10 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
       return productUserEntities.stream()
           .flatMap(productUserEntity -> {
             UUID productUserUUID = productUserEntity.getProductUserId();
-            EntityId productUserEntityId = new EntityId(productUserUUID);
 
             return jpaReviewRepository.findByProductUserId(productUserUUID)
                 .stream()
-                .map(reviewEntity -> reviewMapper.toDomain(reviewEntity));
+                .map(reviewMapper::toDomain);
           })
           .toList();
     } catch (DataAccessException e) {
@@ -173,7 +172,13 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
 
   @Override
   public List<Review> findByProductUserId(EntityId productUserId) {
-    return List.of();
+    try {
+      return jpaReviewRepository.findByProductUserId(productUserId.getValue()).stream()
+          .map(reviewMapper::toDomain)
+          .toList();
+    } catch (DataAccessException e) {
+      throw new DatabaseException("Error finding reviews by product-user relation", e);
+    }
   }
 
   @Override

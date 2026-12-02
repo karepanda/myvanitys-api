@@ -1,12 +1,13 @@
 package com.myvanitys.api.product.domain.service;
 
-import java.util.List;
-import java.util.Optional;
-
+import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
-import com.myvanitys.api.common.valueobject.EntityId;
+import lombok.Getter;
+
+import java.util.List;
+import java.util.Optional;
 
 public class ProductReview {
 
@@ -102,6 +103,7 @@ public class ProductReview {
   /**
    * Stats class for product reviews
    */
+  @Getter
   public static class ProductReviewStats {
 
     private final int totalReviews;
@@ -116,16 +118,5 @@ public class ProductReview {
       this.roundedAverageRating = roundedAverageRating;
     }
 
-    public int getTotalReviews() {
-      return totalReviews;
-    }
-
-    public double getExactAverageRating() {
-      return exactAverageRating;
-    }
-
-    public int getRoundedAverageRating() {
-      return roundedAverageRating;
-    }
   }
 }

@@ -1,6 +1,15 @@
 package com.myvanitys.api.product.infrastructure.adapter.primary.mapper;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import com.myvanitys.api.common.valueobject.EntityId;
+import com.myvanitys.api.model.v1.*;
+import com.myvanitys.api.product.domain.model.*;
+import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -9,25 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-import com.myvanitys.api.model.v1.CategoryResponse;
-import com.myvanitys.api.model.v1.ProductPageResponse;
-import com.myvanitys.api.model.v1.ProductResponse;
-import com.myvanitys.api.model.v1.ReviewPageResponse;
-import com.myvanitys.api.model.v1.ReviewResponse;
-import com.myvanitys.api.product.domain.model.Category;
-import com.myvanitys.api.product.domain.model.CategoryCode;
-import com.myvanitys.api.product.domain.model.Page;
-import com.myvanitys.api.product.domain.model.Product;
-import com.myvanitys.api.product.domain.model.ProductUserRelation;
-import com.myvanitys.api.product.domain.model.Review;
-import com.myvanitys.api.common.valueobject.EntityId;
-import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.mapstruct.factory.Mappers;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class ProductResponseMapperTest {
 
@@ -307,7 +298,7 @@ class ProductResponseMapperTest {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Test
-    void when_productPageSerialized_then_contentHasNoReviewsKey() throws Exception {
+    void when_productPageSerialized_then_contentHasNoReviewsKey() {
       // Arrange
       Category category = new Category(EntityId.newId(), "Category", CategoryCode.FACE);
       EntityId productId = EntityId.newId();
@@ -329,7 +320,7 @@ class ProductResponseMapperTest {
     }
 
     @Test
-    void when_reviewPageSerialized_then_contentHasNoUserIdNorProductUserIdButHasReviewFields() throws Exception {
+    void when_reviewPageSerialized_then_contentHasNoUserIdNorProductUserIdButHasReviewFields() {
       // Arrange
       Review review = Review.createWithExistingId(
           EntityId.newId(), EntityId.newId(), ReviewDetails.of(4, "Good", Instant.now(), Instant.now(), null));

@@ -1,20 +1,20 @@
 package com.myvanitys.api;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.core.importer.Location;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+
 /**
  * Hexagonal architecture rules for myvanitys-api.
- *
+ * <p>
  * Established via a read-only audit that found several real violations (see project history for the full report and the refactor phases
  * that fixed each one: TokenService/EntityId/UnauthorizedException relocation to close cross-context leaks, ProductReview's Spring
  * dependency removed from domain, and FindProductService's persistence coupling replaced with proper ProductRepository port methods).
- *
+ * <p>
  * All 7 rules below are active with zero known violations. If a future change breaks one, that is a real architecture regression to fix —
  * not a rule to loosen.
  */

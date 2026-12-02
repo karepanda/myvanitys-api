@@ -1,21 +1,8 @@
 package com.myvanitys.api.product.infrastructure.adapter.secondary;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
+import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
-import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
 import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ProductUserEntity;
@@ -34,6 +21,16 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ReviewRepositoryAdapterTest {
@@ -352,7 +349,7 @@ class ReviewRepositoryAdapterTest {
 
       // Assert
       assertThat(result.content()).hasSize(1);
-      assertThat(result.content().get(0)).isEqualTo(review);
+      assertThat(result.content().getFirst()).isEqualTo(review);
       assertThat(result.totalElements()).isEqualTo(1L);
       assertThat(result.page()).isZero();
       assertThat(result.size()).isEqualTo(20);
@@ -469,6 +466,66 @@ class ReviewRepositoryAdapterTest {
 
       // Assert
       assertThat(result).isEmpty();
+    }
+  }
+
+  @Nested
+  class FindByProductUserId {
+
+    private static final UUID PRODUCT_USER_ID = UUID.fromString("d460f72a-f459-4651-9af0-6909ebace34d");
+    private static final UUID REVIEW_ID = UUID.fromString("1078a7a5-3005-4db4-b1c6-1ddc2c013374");
+
+    @Test
+    void when_reviewsExist_then_returnMappedReviews() {
+      // Arrange
+      final ReviewEntity reviewEntity = ReviewEntity.builder()
+          .reviewId(REVIEW_ID)
+          .rating(4)
+          .comment("Good product")
+          .productUserId(PRODUCT_USER_ID)
+          .build();
+      final Review review = Review.createWithExistingId(
+          new EntityId(REVIEW_ID),
+          new EntityId(PRODUCT_USER_ID),
+          ReviewDetails.create(4, "Good product"));
+
+      when(jpaReviewRepository.findByProductUserId(PRODUCT_USER_ID)).thenReturn(List.of(reviewEntity));
+      when(reviewMapper.toDomain(reviewEntity)).thenReturn(review);
+
+      // Act
+      final List<Review> result = target.findByProductUserId(new EntityId(PRODUCT_USER_ID));
+
+      // Assert
+      assertThat(result).containsExactly(review);
+      verify(reviewMapper).toDomain(reviewEntity);
+    }
+
+    @Test
+    void when_noReviewsExist_then_returnEmptyList() {
+      // Arrange
+      when(jpaReviewRepository.findByProductUserId(PRODUCT_USER_ID)).thenReturn(List.of());
+
+      // Act
+      final List<Review> result = target.findByProductUserId(new EntityId(PRODUCT_USER_ID));
+
+      // Assert
+      assertThat(result).isEmpty();
+      verifyNoInteractions(reviewMapper);
+    }
+
+    @Test
+    void when_queryFails_then_throwDatabaseException() {
+      // Arrange
+      when(jpaReviewRepository.findByProductUserId(PRODUCT_USER_ID))
+          .thenThrow(new DataAccessException("Test exception") {
+          });
+
+      // Act & Assert
+      assertThatThrownBy(() -> target.findByProductUserId(new EntityId(PRODUCT_USER_ID)))
+          .isInstanceOf(DatabaseException.class)
+          .hasMessage("Error finding reviews by product-user relation");
+
+      verifyNoInteractions(reviewMapper);
     }
   }
 
