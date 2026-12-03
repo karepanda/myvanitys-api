@@ -26,6 +26,7 @@ import com.myvanitys.api.model.v1.CreateProductRequest;
 import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
 import com.myvanitys.api.model.v1.ReviewPageResponse;
+import com.myvanitys.api.model.v1.UserReviewPageResponse;
 import com.myvanitys.api.product.application.command.AddProductToMyVanityCommand;
 import com.myvanitys.api.product.application.command.AddReviewToProductCommand;
 import com.myvanitys.api.product.application.command.CreateProductCommand;
@@ -37,6 +38,8 @@ import com.myvanitys.api.product.application.port.primary.FindCategoriesUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductAllUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductReviewsUseCase;
 import com.myvanitys.api.product.application.port.primary.FindProductUserUseCase;
+import com.myvanitys.api.product.application.port.primary.FindUserReviewsUseCase;
+import com.myvanitys.api.product.application.query.FindUserReviewsQuery;
 import com.myvanitys.api.product.application.usecase.AddReviewToProduct;
 import com.myvanitys.api.product.application.usecase.FindProductByTerm;
 import com.myvanitys.api.product.domain.model.Category;
@@ -44,6 +47,7 @@ import com.myvanitys.api.product.domain.model.CategoryCode;
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.ReviewWithProduct;
 import com.myvanitys.api.product.infrastructure.adapter.primary.mapper.ProductResponseMapper;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +78,7 @@ class ProductControllerTest {
   private DeleteProductFromUserVanityUseCase deleteProductFromUserVanityUseCase;
   private FindCategoriesUseCase findCategoriesUseCase;
   private FindProductReviewsUseCase findProductReviewsUseCase;
+  private FindUserReviewsUseCase findUserReviewsUseCase;
   private ProductController controller;
 
   @BeforeEach
@@ -89,6 +94,7 @@ class ProductControllerTest {
     deleteProductFromUserVanityUseCase = mock(DeleteProductFromUserVanityUseCase.class);
     findCategoriesUseCase = mock(FindCategoriesUseCase.class);
     findProductReviewsUseCase = mock(FindProductReviewsUseCase.class);
+    findUserReviewsUseCase = mock(FindUserReviewsUseCase.class);
     controller = new ProductController(
         findProductUserUseCase,
         findProductAllUseCase,
@@ -100,7 +106,8 @@ class ProductControllerTest {
         addProductToMyVanityUseCase,
         deleteProductFromUserVanityUseCase,
         findCategoriesUseCase,
-        findProductReviewsUseCase
+        findProductReviewsUseCase,
+        findUserReviewsUseCase
     );
   }
 
@@ -267,6 +274,46 @@ class ProductControllerTest {
     verify(findProductReviewsUseCase).query(org.mockito.ArgumentMatchers.argThat(
         id -> id.getValue().equals(PRODUCT_ID)), org.mockito.ArgumentMatchers.eq(0),
         org.mockito.ArgumentMatchers.eq(20));
+  }
+
+  @Test
+  void getMyReviews_shouldUseAuthenticatedUserAndReturnMappedPage() {
+    // Given
+    context.setUserId(AUTHENTICATED_USER_ID);
+    Page<ReviewWithProduct> domainPage = new Page<>(List.of(), 0, 20, 0, 0);
+    UserReviewPageResponse expectedResponse = new UserReviewPageResponse()
+        .content(List.of())
+        .page(0)
+        .size(20)
+        .totalElements(0L)
+        .totalPages(0);
+
+    when(findUserReviewsUseCase.query(any(FindUserReviewsQuery.class)))
+        .thenReturn(domainPage);
+    when(productResponseMapper.toUserReviewPageResponse(domainPage)).thenReturn(expectedResponse);
+
+    // When
+    ResponseEntity<UserReviewPageResponse> response = controller.getMyReviews(
+        REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT, 0, 20);
+
+    // Then
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertSame(expectedResponse, response.getBody());
+    verify(findUserReviewsUseCase).query(org.mockito.ArgumentMatchers.argThat(
+        query -> query.userId().getValue().equals(AUTHENTICATED_USER_ID)
+            && query.page() == 0
+            && query.size() == 20));
+  }
+
+  @Test
+  void getMyReviews_shouldThrowUnauthorizedWhenNoAuthenticatedUser() {
+    // When
+    UnauthorizedException exception = assertThrows(UnauthorizedException.class,
+        () -> controller.getMyReviews(REQUEST_ID, FLOW_ID, ACCEPT_LANGUAGE, USER_AGENT, 0, 20));
+
+    // Then
+    assertEquals("No authenticated user in request context", exception.getMessage());
+    verify(findUserReviewsUseCase, never()).query(any());
   }
 
   @Test

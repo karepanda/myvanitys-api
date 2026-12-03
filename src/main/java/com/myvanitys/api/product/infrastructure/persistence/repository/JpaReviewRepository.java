@@ -35,4 +35,27 @@ public interface JpaReviewRepository extends JpaRepository<ReviewEntity, UUID> {
       "SELECT COUNT(r) FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId "
           + "WHERE pu.productId = :productId AND r.deletedAt IS NULL")
   long countByProductId(@Param("productId") UUID productId);
+
+  /**
+   * Finds a page of active (non-deleted) reviews written by a user, joined with the reviewed product,
+   * ordered by creation date descending and review id ascending.
+   */
+  @Query(
+      value = "SELECT r.reviewId AS id, r.rating AS rating, r.comment AS comment, r.createdAt AS createdAt, "
+          + "p.productId AS productId, p.name AS productName, p.brand AS productBrand "
+          + "FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId "
+          + "JOIN ProductEntity p ON pu.productId = p.productId "
+          + "WHERE pu.userId = :userId AND r.deletedAt IS NULL "
+          + "ORDER BY r.createdAt DESC, r.reviewId ASC",
+      countQuery = "SELECT COUNT(r) FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId "
+          + "WHERE pu.userId = :userId AND r.deletedAt IS NULL")
+  Page<UserReviewProjection> findPageByUserId(@Param("userId") UUID userId, Pageable pageable);
+
+  /**
+   * Counts the active (non-deleted) reviews written by a user.
+   */
+  @Query(
+      "SELECT COUNT(r) FROM ReviewEntity r JOIN ProductUserEntity pu ON r.productUserId = pu.productUserId "
+          + "WHERE pu.userId = :userId AND r.deletedAt IS NULL")
+  long countByUserId(@Param("userId") UUID userId);
 }

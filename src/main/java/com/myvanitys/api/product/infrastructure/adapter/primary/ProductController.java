@@ -8,12 +8,14 @@ import com.myvanitys.api.model.v1.CreateProductRequest;
 import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
 import com.myvanitys.api.model.v1.ReviewPageResponse;
+import com.myvanitys.api.model.v1.UserReviewPageResponse;
 import com.myvanitys.api.product.application.command.AddProductToMyVanityCommand;
 import com.myvanitys.api.product.application.command.AddReviewToProductCommand;
 import com.myvanitys.api.product.application.command.CreateProductCommand;
 import com.myvanitys.api.product.application.command.DeleteProductFromUserVanityCommand;
 import com.myvanitys.api.product.application.port.primary.*;
 import com.myvanitys.api.product.application.query.FindProductUserQuery;
+import com.myvanitys.api.product.application.query.FindUserReviewsQuery;
 import com.myvanitys.api.product.application.usecase.AddReviewToProduct;
 import com.myvanitys.api.product.application.usecase.FindProductByTerm;
 import com.myvanitys.api.product.domain.model.Product;
@@ -56,6 +58,8 @@ public class ProductController implements ProductsApiDelegate {
   private final FindCategoriesUseCase findCategoriesUseCase;
 
   private final FindProductReviewsUseCase findProductReviewsUseCase;
+
+  private final FindUserReviewsUseCase findUserReviewsUseCase;
 
   @Override
   public ResponseEntity<ProductResponse> createProduct(UUID xRequestID,
@@ -160,6 +164,23 @@ public class ProductController implements ProductsApiDelegate {
     EntityId productEntityId = new EntityId(productId);
     ReviewPageResponse response = productResponseMapper.toReviewPageResponse(
         findProductReviewsUseCase.query(productEntityId, page, size));
+
+    return ResponseEntity.ok(response);
+  }
+
+  @Override
+  public ResponseEntity<UserReviewPageResponse> getMyReviews(
+      UUID xRequestID,
+      UUID xFlowID,
+      String acceptLanguage,
+      String userAgent,
+      Integer page,
+      Integer size) {
+
+    FindUserReviewsQuery query = new FindUserReviewsQuery(getUserId(), page, size);
+
+    UserReviewPageResponse response = productResponseMapper.toUserReviewPageResponse(
+        findUserReviewsUseCase.query(query));
 
     return ResponseEntity.ok(response);
   }

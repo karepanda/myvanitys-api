@@ -17,6 +17,7 @@ import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.ProductUserRelation;
 import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.ReviewWithProduct;
 import com.myvanitys.api.product.domain.valueobject.ReviewDetails;
 import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import jakarta.persistence.EntityNotFoundException;
@@ -301,6 +302,111 @@ class ReviewRepositoryAdapterIT extends AbstractProductPersistenceAdapterIT {
     assertThat(page.content())
         .extracting(review -> review.getId().getValue())
         .containsExactlyInAnyOrder(reviewA1.getId().getValue(), reviewA2.getId().getValue());
+  }
+
+  @Test
+  @DisplayName("Given active and deleted reviews for two users when paged by one user then only their active reviews with product data return newest first")
+  void givenReviewsForTwoUsers_whenFindPageByUserId_thenOnlyThatUsersActiveReviewsWithProductData() {
+    // Given
+    Category category = seededCategory();
+    Product productAOld = persistProduct(category, uniqueName("User Reviews A Old"), "Brand A", "#AABBCC");
+    Product productANew = persistProduct(category, uniqueName("User Reviews A New"), "Brand B", "#BBCCDD");
+    Product productB = persistProduct(category, uniqueName("User Reviews B"), "Brand C", "#CCDDEE");
+
+    UUID userA = UUID.randomUUID();
+    UUID userB = UUID.randomUUID();
+
+    ProductUserRelation relationAOld = persistRelation(productAOld.getId(), new EntityId(userA));
+    ProductUserRelation relationANew = persistRelation(productANew.getId(), new EntityId(userA));
+    ProductUserRelation relationB = persistRelation(productB.getId(), new EntityId(userB));
+
+    Review oldReview = persistReviewWithCreatedAt(
+        relationAOld.getId(), "A old", Instant.parse("2025-01-01T00:00:00Z"));
+    Review newReview = persistReviewWithCreatedAt(
+        relationANew.getId(), "A new", Instant.parse("2025-01-03T00:00:00Z"));
+    Review deletedReview = persistReviewWithCreatedAt(
+        relationANew.getId(), "A deleted", Instant.parse("2025-01-04T00:00:00Z"));
+    persistReviewWithCreatedAt(relationB.getId(), "B review", Instant.parse("2025-01-02T00:00:00Z"));
+
+    ReviewEntity deletedEntity = jpaReviewRepository.findById(deletedReview.getId().getValue()).orElseThrow();
+    deletedEntity.setDeletedAt(Instant.now());
+    jpaReviewRepository.saveAndFlush(deletedEntity);
+    flushAndClear();
+
+    // When
+    Page<ReviewWithProduct> page = reviewRepositoryAdapter.findPageByUserId(new EntityId(userA), 0, 20);
+
+    // Then
+    assertThat(page.totalElements()).isEqualTo(2L);
+    assertThat(page.content())
+        .extracting(ReviewWithProduct::id)
+        .containsExactly(newReview.getId(), oldReview.getId());
+    assertThat(page.content())
+        .noneMatch(review -> review.id().equals(deletedReview.getId()));
+
+    ReviewWithProduct newest = page.content().get(0);
+    assertThat(newest.comment()).isEqualTo("A new");
+    assertThat(newest.productId().getValue()).isEqualTo(productANew.getId().getValue());
+    assertThat(newest.productName()).isEqualTo(productANew.getName());
+    assertThat(newest.productBrand()).isEqualTo(productANew.getBrand());
+    assertThat(newest.productImageUrl()).isNull();
+  }
+
+  @Test
+  @DisplayName("Given no reviews when paged by user then an empty page with zero totals returns")
+  void givenNoReviews_whenFindPageByUserId_thenEmptyPageWithZeroTotals() {
+    // When
+    Page<ReviewWithProduct> page = reviewRepositoryAdapter.findPageByUserId(new EntityId(UUID.randomUUID()), 0, 20);
+
+    // Then
+    assertThat(page.content()).isEmpty();
+    assertThat(page.totalElements()).isZero();
+    assertThat(page.totalPages()).isZero();
+  }
+
+  @Test
+  @DisplayName("Given tied creation times for one user when paged then review id ascending breaks the tie")
+  void givenTiedUserReviews_whenFindPageByUserId_thenOrderedByCreatedAtDescThenReviewIdAsc() {
+    // Given
+    Category category = seededCategory();
+    EntityId userId = new EntityId(UUID.randomUUID());
+    Instant t1 = Instant.parse("2025-02-01T00:00:00Z");
+    Instant t2 = Instant.parse("2025-02-02T00:00:00Z");
+    Instant t3 = Instant.parse("2025-02-03T00:00:00Z");
+
+    Product oldestProduct = persistProduct(category, uniqueName("User Tie Oldest"), "Brand", "#AABBCC");
+    Product tiedAProduct = persistProduct(category, uniqueName("User Tie A"), "Brand", "#AABBCC");
+    Product tiedBProduct = persistProduct(category, uniqueName("User Tie B"), "Brand", "#AABBCC");
+    Product newestProduct = persistProduct(category, uniqueName("User Tie Newest"), "Brand", "#AABBCC");
+
+    Review oldest = persistReviewWithCreatedAt(
+        persistRelation(oldestProduct.getId(), userId).getId(), "oldest", t1);
+    Review tiedA = persistReviewWithCreatedAt(
+        persistRelation(tiedAProduct.getId(), userId).getId(), "tiedA", t2);
+    Review tiedB = persistReviewWithCreatedAt(
+        persistRelation(tiedBProduct.getId(), userId).getId(), "tiedB", t2);
+    Review newest = persistReviewWithCreatedAt(
+        persistRelation(newestProduct.getId(), userId).getId(), "newest", t3);
+    flushAndClear();
+
+    List<UUID> tiedAsc = Stream.of(tiedA.getId().getValue(), tiedB.getId().getValue())
+        .sorted(Comparator.comparing(UUID::toString))
+        .toList();
+
+    // When
+    Page<ReviewWithProduct> page = reviewRepositoryAdapter.findPageByUserId(userId, 0, 20);
+
+    // Then
+    List<UUID> expected = Stream.of(
+            Stream.of(newest.getId().getValue()),
+            tiedAsc.stream(),
+            Stream.of(oldest.getId().getValue()))
+        .flatMap(stream -> stream)
+        .toList();
+
+    assertThat(page.content())
+        .extracting(review -> review.id().getValue())
+        .containsExactlyElementsOf(expected);
   }
 
   private Review persistReviewWithCreatedAt(EntityId productUserId, String comment, Instant createdAt) {

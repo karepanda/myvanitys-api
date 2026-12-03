@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.ReviewWithProduct;
 import com.myvanitys.api.common.valueobject.EntityId;
 
 
@@ -58,6 +59,17 @@ public interface ReviewRepository {
    * @return list of reviews by the user
    */
   List<Review> findByUserId(EntityId userId);
+
+  /**
+   * Find a page of active reviews written by a user, each paired with its reviewed product, ordered by
+   * creation date descending and review id ascending.
+   *
+   * @param userId the user ID
+   * @param page zero-based page index
+   * @param size maximum number of reviews per page
+   * @return a page of the user's reviews with product data
+   */
+  Page<ReviewWithProduct> findPageByUserId(EntityId userId, int page, int size);
 
   List<Review> findByProductUserId(EntityId productUserId);
 
