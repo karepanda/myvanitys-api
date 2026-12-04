@@ -248,6 +248,78 @@ class ProductResponseMapperTest {
   }
 
   @Nested
+  class UserReviewPageToResponse {
+
+    @Test
+    void when_validUserReviewPage_then_convertToUserReviewPageResponseCorrectly() {
+      // Arrange
+      Instant now = Instant.parse("2025-01-02T03:04:05Z");
+      EntityId reviewId = EntityId.newId();
+      EntityId productId = EntityId.newId();
+      ReviewWithProduct review = new ReviewWithProduct(
+          reviewId, 4, "Nice", now, productId, "Lipstick", "BeautyCo",
+          "https://storage.myvanitys.com/reference/lipstick.jpg");
+      Page<ReviewWithProduct> page = new Page<>(List.of(review), 0, 20, 1, 1);
+
+      // Act
+      UserReviewPageResponse response = mapper.toUserReviewPageResponse(page);
+
+      // Assert
+      assertThat(response).isNotNull();
+      assertThat(response.getContent()).hasSize(1);
+      assertThat(response.getPage()).isEqualTo(0);
+      assertThat(response.getSize()).isEqualTo(20);
+      assertThat(response.getTotalElements()).isEqualTo(1L);
+      assertThat(response.getTotalPages()).isEqualTo(1);
+
+      UserReviewResponse item = response.getContent().get(0);
+      assertThat(item.getId()).isEqualTo(reviewId.getValue());
+      assertThat(item.getRating()).isEqualTo(4);
+      assertThat(item.getComment()).isEqualTo("Nice");
+      assertThat(item.getCreatedAt()).isEqualTo(OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
+      assertThat(item.getProductId()).isEqualTo(productId.getValue());
+      assertThat(item.getProductName()).isEqualTo("Lipstick");
+      assertThat(item.getProductBrand()).isEqualTo("BeautyCo");
+      assertThat(item.getProductImageUrl()).hasToString("https://storage.myvanitys.com/reference/lipstick.jpg");
+    }
+
+    @Test
+    void when_userReviewHasNoImage_then_productImageUrlIsNull() {
+      // Arrange
+      ReviewWithProduct review = new ReviewWithProduct(
+          EntityId.newId(), 3, "Okay", Instant.now(), EntityId.newId(), "Product", "Brand", null);
+
+      // Act
+      UserReviewResponse response = mapper.toUserReviewResponse(review);
+
+      // Assert
+      assertThat(response.getProductImageUrl()).isNull();
+    }
+
+    @Test
+    void when_userReviewPageSerialized_then_itemHasProductFieldsAndNoUserId() {
+      // Arrange
+      JsonMapper jsonMapper = JsonMapper.builder().build();
+      ReviewWithProduct review = new ReviewWithProduct(
+          EntityId.newId(), 5, "Great", Instant.now(), EntityId.newId(), "Product", "Brand", null);
+      UserReviewPageResponse page = mapper.toUserReviewPageResponse(
+          new Page<>(List.of(review), 0, 20, 1, 1));
+
+      // Act
+      JsonNode root = jsonMapper.readTree(jsonMapper.writeValueAsString(page));
+
+      // Assert
+      JsonNode item = root.get("content").get(0);
+      assertThat(item.has("userId")).isFalse();
+      assertThat(item.has("productUserId")).isFalse();
+      assertThat(item.has("productId")).isTrue();
+      assertThat(item.has("productName")).isTrue();
+      assertThat(item.has("productBrand")).isTrue();
+      assertThat(item.has("productImageUrl")).isTrue();
+    }
+  }
+
+  @Nested
   class HelperMethods {
 
     @Test

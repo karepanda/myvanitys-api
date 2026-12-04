@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.ReviewWithProduct;
 import com.myvanitys.api.product.domain.port.secondary.ReviewRepository;
 import com.myvanitys.api.common.valueobject.EntityId;
 import com.myvanitys.api.product.infrastructure.exception.DatabaseException;
@@ -15,6 +16,7 @@ import com.myvanitys.api.product.infrastructure.persistence.entity.ReviewEntity;
 import com.myvanitys.api.product.infrastructure.persistence.mapper.ReviewMapper;
 import com.myvanitys.api.product.infrastructure.persistence.repository.JpaProductUserRepository;
 import com.myvanitys.api.product.infrastructure.persistence.repository.JpaReviewRepository;
+import com.myvanitys.api.product.infrastructure.persistence.repository.UserReviewProjection;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -165,9 +167,43 @@ public class ReviewRepositoryAdapter implements ReviewRepository {
     return (long) page * (long) size > Integer.MAX_VALUE;
   }
 
-  private Page<Review> emptyPageWithTotals(int page, int size, long totalElements) {
+  private static <T> Page<T> emptyPageWithTotals(int page, int size, long totalElements) {
     int totalPages = size == 0 ? 1 : (int) Math.ceil((double) totalElements / (double) size);
     return new Page<>(List.of(), page, size, totalElements, totalPages);
+  }
+
+  @Override
+  public Page<ReviewWithProduct> findPageByUserId(EntityId userId, int page, int size) {
+    try {
+      if (exceedsJpaOffsetLimit(page, size)) {
+        return emptyPageWithTotals(page, size, jpaReviewRepository.countByUserId(userId.getValue()));
+      }
+
+      Pageable pageable = PageRequest.of(page, size);
+      org.springframework.data.domain.Page<UserReviewProjection> projectionPage =
+          jpaReviewRepository.findPageByUserId(userId.getValue(), pageable);
+
+      List<ReviewWithProduct> content = projectionPage.getContent().stream()
+          .map(this::toReviewWithProduct)
+          .toList();
+
+      return new Page<>(content, projectionPage.getNumber(), projectionPage.getSize(),
+          projectionPage.getTotalElements(), projectionPage.getTotalPages());
+    } catch (DataAccessException e) {
+      throw new DatabaseException("Error finding reviews by user", e);
+    }
+  }
+
+  private ReviewWithProduct toReviewWithProduct(UserReviewProjection projection) {
+    return new ReviewWithProduct(
+        EntityId.of(projection.getId()),
+        projection.getRating(),
+        projection.getComment(),
+        projection.getCreatedAt(),
+        EntityId.of(projection.getProductId()),
+        projection.getProductName(),
+        projection.getProductBrand(),
+        null);
   }
 
   @Override

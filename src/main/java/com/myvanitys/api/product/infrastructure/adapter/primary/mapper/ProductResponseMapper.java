@@ -5,15 +5,19 @@ import com.myvanitys.api.model.v1.ProductPageResponse;
 import com.myvanitys.api.model.v1.ProductResponse;
 import com.myvanitys.api.model.v1.ReviewPageResponse;
 import com.myvanitys.api.model.v1.ReviewResponse;
+import com.myvanitys.api.model.v1.UserReviewPageResponse;
+import com.myvanitys.api.model.v1.UserReviewResponse;
 import com.myvanitys.api.product.domain.model.Category;
 import com.myvanitys.api.product.domain.model.Page;
 import com.myvanitys.api.product.domain.model.Product;
 import com.myvanitys.api.product.domain.model.Review;
+import com.myvanitys.api.product.domain.model.ReviewWithProduct;
 import com.myvanitys.api.common.valueobject.EntityId;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 
+import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -114,6 +118,41 @@ public interface ProductResponseMapper {
   }
 
   /**
+   * Converts a domain ReviewWithProduct object to UserReviewResponse for the API.
+   *
+   * @param review domain read model
+   * @return API response object
+   */
+  @Mapping(source = "id.value", target = "id")
+  @Mapping(source = "productId.value", target = "productId")
+  @Mapping(source = "createdAt", target = "createdAt", qualifiedByName = "toOffsetDateTime")
+  @Mapping(source = "productImageUrl", target = "productImageUrl", qualifiedByName = "toUri")
+  UserReviewResponse toUserReviewResponse(ReviewWithProduct review);
+
+  /**
+   * Converts a list of domain ReviewWithProduct objects to UserReviewResponse for the API.
+   *
+   * @param reviews list of domain read models
+   * @return list of API response objects
+   */
+  List<UserReviewResponse> toUserReviewResponseList(List<ReviewWithProduct> reviews);
+
+  /**
+   * Converts a page of domain ReviewWithProduct objects to a UserReviewPageResponse for the API.
+   *
+   * @param page page of domain read models
+   * @return API page response object
+   */
+  default UserReviewPageResponse toUserReviewPageResponse(Page<ReviewWithProduct> page) {
+    return new UserReviewPageResponse()
+        .content(toUserReviewResponseList(page.content()))
+        .page(page.page())
+        .size(page.size())
+        .totalElements(page.totalElements())
+        .totalPages(page.totalPages());
+  }
+
+  /**
    * Method to handle conversions from EntityId to UUID
    */
   @Named("entityIdToUuid")
@@ -135,5 +174,13 @@ public interface ProductResponseMapper {
   @Named("toOffsetDateTime")
   default OffsetDateTime toOffsetDateTime(Instant instant) {
     return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+  }
+
+  /**
+   * Converts a product image URL to a URI, or null when no URL is available.
+   */
+  @Named("toUri")
+  default URI toUri(String value) {
+    return value == null || value.isBlank() ? null : URI.create(value);
   }
 }
