@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if ./mvnw -B -ntp \
+            if mvn -B -ntp \
               -DskipTests package; then
               exit 0
             fi
