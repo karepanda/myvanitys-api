@@ -19,6 +19,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,23 +106,76 @@ class DatabaseRoleSeparationIT {
   }
 
   @Test
-  @DisplayName("Given the runtime role, when it reads and writes application data, then it succeeds")
+  @DisplayName("Given the runtime role, when it performs CRUD on every auth table and reads seeded application data, then it succeeds")
   void runtimeRoleCanReadAndWriteApplicationData() {
     Integer categories = jdbcTemplate.queryForObject("SELECT count(*) FROM category", Integer.class);
     assertThat(categories).isNotNull();
     assertThat(categories).isGreaterThan(0);
-
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     UUID userId = UUID.randomUUID();
     String token = "role-separation-" + userId;
     jdbcTemplate.update(
         "INSERT INTO \"user\" (user_id, token, version, email, name, created_at) VALUES (?, ?, 0, ?, ?, now())",
         userId, token, token + "@example.com", "Role Separation");
 
-    Integer inserted = jdbcTemplate.queryForObject(
-        "SELECT count(*) FROM \"user\" WHERE token = ?", Integer.class, token);
-    assertThat(inserted).isEqualTo(1);
+    UUID transactionId = UUID.randomUUID();
+    jdbcTemplate.update("""
+        INSERT INTO oauth_transaction (
+          transaction_id, state_hash, browser_binding_hash, pkce_verifier_encrypted,
+          mode, created_at, expires_at
+        ) VALUES (?, ?, ?, ?, 'LOGIN', ?, ?)
+        """, transactionId, new byte[32], filledHash((byte) 1), new byte[]{1}, now, now.plusMinutes(5));
 
-    jdbcTemplate.update("DELETE FROM \"user\" WHERE token = ?", token);
+    UUID familyId = UUID.randomUUID();
+    jdbcTemplate.update("""
+        INSERT INTO refresh_token_family (family_id, user_id, created_at, expires_at)
+        VALUES (?, ?, ?, ?)
+        """, familyId, userId, now, now.plusHours(1));
+
+    UUID refreshTokenId = UUID.randomUUID();
+    jdbcTemplate.update("""
+        INSERT INTO refresh_token (token_id, family_id, token_hash, issued_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+        """, refreshTokenId, familyId, filledHash((byte) 2), now, now.plusMinutes(30));
+
+    UUID counterId = UUID.randomUUID();
+    jdbcTemplate.update("""
+        INSERT INTO auth_rate_limit_counter (
+          counter_id, counter_scope, subject_hash, window_started_at, request_count, expires_at
+        ) VALUES (?, 'ROLE_TEST', ?, ?, 1, ?)
+        """, counterId, filledHash((byte) 3), now, now.plusMinutes(1));
+
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM oauth_transaction WHERE transaction_id = ?", Integer.class, transactionId)).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM refresh_token_family WHERE family_id = ?", Integer.class, familyId)).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM refresh_token WHERE token_id = ?", Integer.class, refreshTokenId)).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM auth_rate_limit_counter WHERE counter_id = ?", Integer.class, counterId)).isEqualTo(1);
+
+    assertThat(jdbcTemplate.update(
+        "UPDATE oauth_transaction SET consumed_at = ? WHERE transaction_id = ?",
+        now.plusSeconds(1), transactionId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update("""
+        UPDATE refresh_token_family
+        SET revoked_at = ?, revocation_reason = 'ROLE_TEST'
+        WHERE family_id = ?
+        """, now.plusSeconds(1), familyId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update(
+        "UPDATE refresh_token SET consumed_at = ? WHERE token_id = ?",
+        now.plusSeconds(1), refreshTokenId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update(
+        "UPDATE auth_rate_limit_counter SET request_count = 2 WHERE counter_id = ?",
+        counterId)).isEqualTo(1);
+
+    assertThat(jdbcTemplate.update("DELETE FROM refresh_token WHERE token_id = ?", refreshTokenId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update("DELETE FROM refresh_token_family WHERE family_id = ?", familyId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update(
+        "DELETE FROM oauth_transaction WHERE transaction_id = ?", transactionId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update(
+        "DELETE FROM auth_rate_limit_counter WHERE counter_id = ?", counterId)).isEqualTo(1);
+    assertThat(jdbcTemplate.update("DELETE FROM \"user\" WHERE user_id = ?", userId)).isEqualTo(1);
   }
 
   @Test
@@ -184,5 +239,11 @@ class DatabaseRoleSeparationIT {
         assertThat(roles.getInt(1)).isZero();
       }
     }
+  }
+
+  private static byte[] filledHash(byte value) {
+    byte[] hash = new byte[32];
+    java.util.Arrays.fill(hash, value);
+    return hash;
   }
 }
