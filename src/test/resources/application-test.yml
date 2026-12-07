@@ -6,23 +6,6 @@ spring:
     password: ${spring.datasource.password}  # Password dynamically provided by Testcontainers
     driver-class-name: org.postgresql.Driver  # PostgreSQL driver class
 
-# Zonky database provider: run tests against PostgreSQL 16 (matches production), not the provider default postgres:11-alpine
-zonky:
-  test:
-    database:
-      postgres:
-        docker:
-          image: postgres:16-alpine
-
-
-# Google Authentication configuration for testing
-google:
-  client:
-    id: mock-client-id
-    secret: mock-client-secret
-    redirect-uri: "http://localhost:5173/callback"
-
-
   # JPA and Hibernate configuration
   jpa:
     hibernate:
@@ -39,14 +22,29 @@ google:
     baseline-on-migrate: true  # Enable baseline on migrate
     baseline-version: 0  # Set baseline version
 
-  # Logging configuration
-  logging:
-    level:
-      org.hibernate.SQL: DEBUG  # Log SQL queries from Hibernate
-      org.hibernate.type.descriptor.sql.BasicBinder: TRACE  # Log parameter binding in Hibernate
-      org.flywaydb: DEBUG  # Log Flyway database migration details
+# Zonky database provider: run tests against PostgreSQL 16 (matches production), not the provider default postgres:11-alpine
+zonky:
+  test:
+    database:
+      postgres:
+        docker:
+          image: postgres:16-alpine
 
-  # H2 console configuration (optional)
-  h2:
-    console:
-      enabled: true  # Enable H2 console for in-memory databases
+
+# Google Authentication configuration for testing
+google:
+  client:
+    id: mock-client-id
+    secret: mock-client-secret
+    redirect-uri: "http://localhost:5173/callback"
+
+# Logging configuration
+logging:
+  level:
+    org.hibernate.SQL: DEBUG  # Log SQL queries from Hibernate
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE  # Log parameter binding in Hibernate
+    org.flywaydb: DEBUG  # Log Flyway database migration details
+
+auth:
+  rate-limit:
+    hmac-secret: "fake-test-auth-rate-limit-hmac-secret"

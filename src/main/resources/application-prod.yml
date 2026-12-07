@@ -46,6 +46,10 @@ jwt:
   expiration: 1800  # 30 minutes
   issuer: "myvanitys-production"
 
+auth:
+  rate-limit:
+    client-ip-header: ${AUTH_RATE_LIMIT_CLIENT_IP_HEADER:X-Real-IP}
+
 logging:
   level:
     org:
