@@ -25,7 +25,9 @@ public final class FilterOrder {
 
   public static final int CORS = Ordered.HIGHEST_PRECEDENCE + 1;
 
-  public static final int JSON_BODY_SIZE_LIMIT = Ordered.HIGHEST_PRECEDENCE + 2;
+  public static final int AUTH_RATE_LIMIT = Ordered.HIGHEST_PRECEDENCE + 2;
+
+  public static final int JSON_BODY_SIZE_LIMIT = Ordered.HIGHEST_PRECEDENCE + 3;
 
   // Runs after RequestContextFilter (-105) so the request-scoped AuthenticatedUserContext is
   // available, and before the rate limiter so it can see the resolved user.

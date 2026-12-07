@@ -14,6 +14,7 @@ openapi:
 
 
 server:
+  forward-headers-strategy: none
   servlet:
     context-path: /myvanitys
   port: 8080
@@ -45,6 +46,14 @@ rate-limit:
   writes-per-minute: ${RATE_LIMIT_WRITES_PER_MINUTE:30}
   maximum-users: ${RATE_LIMIT_MAXIMUM_USERS:10000}
   idle-expiration: ${RATE_LIMIT_IDLE_EXPIRATION:2m}
+
+auth:
+  rate-limit:
+    login-per-minute: ${AUTH_RATE_LIMIT_LOGIN_PER_MINUTE:20}
+    register-per-minute: ${AUTH_RATE_LIMIT_REGISTER_PER_MINUTE:10}
+    refresh-per-minute: ${AUTH_RATE_LIMIT_REFRESH_PER_MINUTE:60}
+    hmac-secret: ${AUTH_RATE_LIMIT_HMAC_SECRET}
+    client-ip-header: ${AUTH_RATE_LIMIT_CLIENT_IP_HEADER:}
 
 # Info endpoint
 info:

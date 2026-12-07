@@ -39,6 +39,19 @@ Building a client against this API (mobile, web, or any backend)? Start with [do
 
 Flyway runs migrations on startup; Hibernate uses `ddl-auto: validate`.
 
+## Authentication rate-limit configuration
+
+Authentication limits are shared through PostgreSQL and use an HMAC of the client IP. Production
+requires `AUTH_RATE_LIMIT_HMAC_SECRET` (at least 32 characters) and trusts `X-Real-IP` by default.
+The trusted header can be changed or disabled with `AUTH_RATE_LIMIT_CLIENT_IP_HEADER`; forwarded
+headers are otherwise not processed. Available variables:
+
+- `AUTH_RATE_LIMIT_HMAC_SECRET` — required outside the fake local/test profiles.
+- `AUTH_RATE_LIMIT_LOGIN_PER_MINUTE` — default `20`.
+- `AUTH_RATE_LIMIT_REGISTER_PER_MINUTE` — default `10`.
+- `AUTH_RATE_LIMIT_REFRESH_PER_MINUTE` — default `60`, reserved for the future refresh endpoint.
+- `AUTH_RATE_LIMIT_CLIENT_IP_HEADER` — empty by default; `X-Real-IP` by default in production.
+
 ## Build and test
 
 ```bash
