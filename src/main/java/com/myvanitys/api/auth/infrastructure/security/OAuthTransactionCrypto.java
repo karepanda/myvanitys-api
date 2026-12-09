@@ -1,5 +1,7 @@
 package com.myvanitys.api.auth.infrastructure.security;
 
+import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
+
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -8,7 +10,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Objects;
 
-public final class OAuthTransactionCrypto {
+public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
 
   private static final int GCM_TAG_BITS = 128;
   private static final int IV_BYTES = 12;
@@ -36,6 +38,7 @@ public final class OAuthTransactionCrypto {
    * @param verifier the plaintext PKCE verifier
    * @return the ciphertext prefixed with the 12-byte IV, Base64-encoded
    */
+  @Override
   public String encrypt(String verifier) {
     Objects.requireNonNull(verifier, "PKCE verifier cannot be null");
     try {
@@ -59,6 +62,7 @@ public final class OAuthTransactionCrypto {
    * @param ciphertext the Base64-encoded ciphertext (IV-prefixed)
    * @return the plaintext PKCE verifier
    */
+  @Override
   public String decrypt(String ciphertext) {
     Objects.requireNonNull(ciphertext, "Ciphertext cannot be null");
     try {

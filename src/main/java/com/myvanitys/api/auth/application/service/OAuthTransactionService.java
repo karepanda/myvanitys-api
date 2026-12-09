@@ -7,7 +7,7 @@ import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionRe
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
-import com.myvanitys.api.auth.infrastructure.security.OAuthTransactionCrypto;
+import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
 import com.myvanitys.api.common.LogSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
   private static final int VERIFIER_BYTES = 32;
 
   private final OAuthTransactionRepository repository;
-  private final OAuthTransactionCrypto crypto;
+  private final PkceVerifierEncryptor crypto;
   private final SecureRandom secureRandom = new SecureRandom();
 
   @Override
