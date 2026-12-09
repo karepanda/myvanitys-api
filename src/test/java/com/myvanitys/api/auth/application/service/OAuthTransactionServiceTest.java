@@ -2,6 +2,7 @@ package com.myvanitys.api.auth.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -139,7 +140,7 @@ class OAuthTransactionServiceTest {
       OAuthTransaction stored = captor.getValue();
 
       when(repository.findByStateHash(stored.getStateHash())).thenReturn(Mono.just(Optional.of(stored)));
-      when(repository.consume(stored.getTransactionId())).thenReturn(Mono.just(true));
+      when(repository.consume(eq(stored.getTransactionId()), any(Instant.class))).thenReturn(Mono.just(true));
 
       // When
       ConsumedOAuthTransaction consumed = target.consumeTransaction(
@@ -152,7 +153,7 @@ class OAuthTransactionServiceTest {
       assertThat(consumed.codeVerifier()).isNotBlank();
       // The returned verifier is exactly the one that derives the S256 challenge sent to the provider
       assertThat(computeChallenge(consumed.codeVerifier())).isEqualTo(initiated.codeChallenge());
-      verify(repository).consume(stored.getTransactionId());
+      verify(repository).consume(eq(stored.getTransactionId()), any(Instant.class));
     }
 
     @Test
@@ -166,7 +167,7 @@ class OAuthTransactionServiceTest {
               && e.getMessage().contains("Invalid or expired OAuth state"))
           .verify();
 
-      verify(repository, never()).consume(any());
+      verify(repository, never()).consume(any(), any());
     }
 
     @Test
@@ -185,7 +186,7 @@ class OAuthTransactionServiceTest {
               && e.getMessage().contains("already consumed"))
           .verify();
 
-      verify(repository, never()).consume(any());
+      verify(repository, never()).consume(any(), any());
     }
 
     @Test
@@ -205,7 +206,7 @@ class OAuthTransactionServiceTest {
               && e.getMessage().contains("browser binding mismatch"))
           .verify();
 
-      verify(repository, never()).consume(any());
+      verify(repository, never()).consume(any(), any());
     }
 
     @Test
@@ -224,7 +225,7 @@ class OAuthTransactionServiceTest {
               && e.getMessage().contains("expired"))
           .verify();
 
-      verify(repository, never()).consume(any());
+      verify(repository, never()).consume(any(), any());
     }
   }
 

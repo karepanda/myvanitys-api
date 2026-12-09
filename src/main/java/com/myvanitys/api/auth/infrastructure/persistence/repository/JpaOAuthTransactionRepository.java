@@ -19,7 +19,7 @@ public interface JpaOAuthTransactionRepository extends JpaRepository<OAuthTransa
 
   @Modifying
   @Transactional
-  @Query("UPDATE OAuthTransactionEntity e SET e.consumedAt = :consumedAt " +
-      "WHERE e.transactionId = :transactionId AND e.consumedAt IS NULL")
-  Integer consumeByTransactionId(@Param("transactionId") UUID transactionId, @Param("consumedAt") Instant consumedAt);
+  @Query("UPDATE OAuthTransactionEntity e SET e.consumedAt = :now " +
+      "WHERE e.transactionId = :transactionId AND e.consumedAt IS NULL AND e.expiresAt >= :now")
+  Integer consumeByTransactionId(@Param("transactionId") UUID transactionId, @Param("now") Instant now);
 }

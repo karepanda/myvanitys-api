@@ -50,10 +50,10 @@ public class OAuthTransactionRepositoryAdapter implements OAuthTransactionReposi
   }
 
   @Override
-  public Mono<Boolean> consume(UUID transactionId) {
+  public Mono<Boolean> consume(UUID transactionId, Instant now) {
     log.debug("Consuming OAuth transaction. transactionId={}", LogSanitizer.maskId());
 
-    return Mono.fromCallable(() -> jpaRepository.consumeByTransactionId(transactionId, Instant.now()))
+    return Mono.fromCallable(() -> jpaRepository.consumeByTransactionId(transactionId, now))
         .map(rows -> rows > 0)
         .doOnNext(consumed -> log.debug("OAuth transaction consume result. transactionId={}, consumed={}",
             LogSanitizer.maskId(), consumed))

@@ -92,7 +92,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
             log.warn("OAuth transaction browser binding mismatch. transactionId={}", LogSanitizer.maskId());
             return Mono.error(new OAuthTransactionException("OAuth transaction browser binding mismatch"));
           }
-          return repository.consume(transaction.getTransactionId())
+          return repository.consume(transaction.getTransactionId(), now)
               .flatMap(consumed -> {
                 if (!consumed) {
                   log.warn("OAuth transaction expired or already consumed. transactionId={}",
