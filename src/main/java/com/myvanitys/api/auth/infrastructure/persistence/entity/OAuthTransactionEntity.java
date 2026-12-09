@@ -3,8 +3,11 @@ package com.myvanitys.api.auth.infrastructure.persistence.entity;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -33,8 +36,11 @@ public class OAuthTransactionEntity {
   @Column(name = "pkce_verifier_encrypted", nullable = false, columnDefinition = "BYTEA")
   private byte[] pkceVerifierEncrypted;
 
+  // Stored as the enum name (VARCHAR, CHECK IN ('LOGIN','REGISTER')). Never ORDINAL, which
+  // would write an int and break the V12 column type and constraint.
+  @Enumerated(EnumType.STRING)
   @Column(name = "mode", nullable = false, length = 16)
-  private String mode;
+  private OAuthTransactionMode mode;
 
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;

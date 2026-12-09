@@ -6,6 +6,7 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Objects;
@@ -46,7 +47,7 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
       secureRandom.nextBytes(iv);
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
-      byte[] ciphertext = cipher.doFinal(verifier.getBytes("UTF-8"));
+      byte[] ciphertext = cipher.doFinal(verifier.getBytes(StandardCharsets.UTF_8));
       byte[] combined = new byte[IV_BYTES + ciphertext.length];
       System.arraycopy(iv, 0, combined, 0, IV_BYTES);
       System.arraycopy(ciphertext, 0, combined, IV_BYTES, ciphertext.length);
@@ -77,7 +78,7 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
       byte[] plaintext = cipher.doFinal(encrypted);
-      return new String(plaintext, "UTF-8");
+      return new String(plaintext, StandardCharsets.UTF_8);
     } catch (OAuthTransactionCryptoException e) {
       throw e;
     } catch (Exception e) {

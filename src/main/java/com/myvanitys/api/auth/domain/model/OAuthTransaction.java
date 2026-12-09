@@ -1,20 +1,16 @@
 package com.myvanitys.api.auth.domain.model;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
 public class OAuthTransaction {
 
-  public static final String MODE_LOGIN = "LOGIN";
-  public static final String MODE_REGISTER = "REGISTER";
-
   private final UUID transactionId;
   private final byte[] stateHash;
   private final byte[] browserBindingHash;
   private final byte[] pkceVerifierEncrypted;
-  private final String mode;
+  private final OAuthTransactionMode mode;
   private final Instant createdAt;
   private final Instant expiresAt;
   private final Instant consumedAt;
@@ -24,7 +20,7 @@ public class OAuthTransaction {
       byte[] stateHash,
       byte[] browserBindingHash,
       byte[] pkceVerifierEncrypted,
-      String mode,
+      OAuthTransactionMode mode,
       Instant createdAt,
       Instant expiresAt,
       Instant consumedAt
@@ -36,7 +32,7 @@ public class OAuthTransaction {
     if (this.pkceVerifierEncrypted.length == 0) {
       throw new IllegalArgumentException("pkceVerifierEncrypted must not be empty");
     }
-    this.mode = validateMode(mode);
+    this.mode = Objects.requireNonNull(mode, "mode cannot be null");
     this.createdAt = Objects.requireNonNull(createdAt, "createdAt cannot be null");
     this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt cannot be null");
     this.consumedAt = consumedAt;
@@ -60,7 +56,7 @@ public class OAuthTransaction {
     return pkceVerifierEncrypted.clone();
   }
 
-  public String getMode() {
+  public OAuthTransactionMode getMode() {
     return mode;
   }
 
@@ -105,7 +101,7 @@ public class OAuthTransaction {
   public String toString() {
     return "OAuthTransaction{" +
         "transactionId=" + transactionId +
-        ", mode='" + mode + '\'' +
+        ", mode=" + mode +
         ", consumed=" + isConsumed() +
         '}';
   }
@@ -116,13 +112,6 @@ public class OAuthTransaction {
       throw new IllegalArgumentException(name + " must be exactly 32 bytes");
     }
     return hash.clone();
-  }
-
-  private static String validateMode(String mode) {
-    if (mode == null || (!MODE_LOGIN.equals(mode) && !MODE_REGISTER.equals(mode))) {
-      throw new IllegalArgumentException("mode must be 'LOGIN' or 'REGISTER'");
-    }
-    return mode;
   }
 
   private void validateExpiry() {

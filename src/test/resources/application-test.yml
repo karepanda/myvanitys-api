@@ -48,3 +48,7 @@ logging:
 auth:
   rate-limit:
     hmac-secret: "fake-test-auth-rate-limit-hmac-secret"
+  oauth:
+    transaction:
+      # Test-only key: base64 of 32 zero bytes. Never use in a real environment.
+      encryption-key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

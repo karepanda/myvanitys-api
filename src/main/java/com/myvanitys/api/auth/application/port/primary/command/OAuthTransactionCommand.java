@@ -1,12 +1,14 @@
 package com.myvanitys.api.auth.application.port.primary.command;
 
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
+
 import java.time.Duration;
 import java.util.Objects;
 
 public record OAuthTransactionCommand(
     String state,
     byte[] browserBindingHash,
-    String mode,
+    OAuthTransactionMode mode,
     Duration ttl
 ) {
 
@@ -23,9 +25,6 @@ public record OAuthTransactionCommand(
     } else {
       // Initiation: require mode and ttl
       Objects.requireNonNull(mode, "mode cannot be null");
-      if (!OAuthTransactionMode.isValid(mode)) {
-        throw new IllegalArgumentException("mode must be 'LOGIN' or 'REGISTER'");
-      }
       Objects.requireNonNull(ttl, "ttl cannot be null");
       if (ttl.isZero() || ttl.isNegative()) {
         throw new IllegalArgumentException("ttl must be positive");
@@ -33,7 +32,8 @@ public record OAuthTransactionCommand(
     }
   }
 
-  public static OAuthTransactionCommand initiate(byte[] browserBindingHash, String mode, Duration ttl) {
+  public static OAuthTransactionCommand initiate(
+      byte[] browserBindingHash, OAuthTransactionMode mode, Duration ttl) {
     return new OAuthTransactionCommand(null, browserBindingHash, mode, ttl);
   }
 

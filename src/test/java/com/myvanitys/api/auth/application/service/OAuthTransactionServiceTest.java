@@ -17,11 +17,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.myvanitys.api.auth.application.port.primary.command.OAuthTransactionCommand;
-import com.myvanitys.api.auth.application.port.primary.command.OAuthTransactionMode;
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
 import com.myvanitys.api.auth.infrastructure.security.OAuthTransactionCrypto;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,7 +110,7 @@ class OAuthTransactionServiceTest {
     private OAuthTransaction storedTransaction(
         String state,
         String verifier,
-        String mode,
+        OAuthTransactionMode mode,
         Instant createdAt,
         Instant expiresAt,
         Instant consumedAt
@@ -229,7 +229,8 @@ class OAuthTransactionServiceTest {
     }
   }
 
-  private static OAuthTransaction transaction(String mode, Instant createdAt, Instant expiresAt) {
+  private static OAuthTransaction transaction(
+      OAuthTransactionMode mode, Instant createdAt, Instant expiresAt) {
     return new OAuthTransaction(
         UUID.randomUUID(),
         hash((byte) 3),

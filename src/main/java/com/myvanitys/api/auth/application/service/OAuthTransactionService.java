@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -39,7 +40,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     String state = generateState();
     String codeVerifier = generateCodeVerifier();
     String codeChallenge = computeCodeChallenge(codeVerifier);
-    byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier).getBytes();
+    byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier).getBytes(StandardCharsets.UTF_8);
 
     Instant now = Instant.now();
     Instant expiresAt = now.plus(command.ttl().getSeconds(), ChronoUnit.SECONDS);
@@ -101,7 +102,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
                 }
                 String codeVerifier;
                 try {
-                  codeVerifier = crypto.decrypt(new String(transaction.getPkceVerifierEncrypted()));
+                  codeVerifier = crypto.decrypt(new String(transaction.getPkceVerifierEncrypted(), StandardCharsets.UTF_8));
                 } catch (Exception e) {
                   log.error("Error decrypting PKCE verifier. type={}", e.getClass().getName());
                   return Mono.error(new OAuthTransactionException("Invalid OAuth transaction verifier"));
@@ -130,7 +131,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
   private String computeCodeChallenge(String codeVerifier) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] hash = digest.digest(codeVerifier.getBytes("UTF-8"));
+      byte[] hash = digest.digest(codeVerifier.getBytes(StandardCharsets.UTF_8));
       return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
     } catch (Exception e) {
       throw new OAuthTransactionException("Failed to compute PKCE code challenge", e);
@@ -139,7 +140,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
 
   private static byte[] sha256(String input) {
     try {
-      return MessageDigest.getInstance("SHA-256").digest(input.getBytes("UTF-8"));
+      return MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
     } catch (Exception e) {
       throw new OAuthTransactionException("Failed to compute SHA-256", e);
     }
