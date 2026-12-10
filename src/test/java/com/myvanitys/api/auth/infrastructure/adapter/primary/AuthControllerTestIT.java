@@ -104,10 +104,11 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
     // Prepare expected response
     com.myvanitys.api.model.v1.AuthResponse authResponse = new com.myvanitys.api.model.v1.AuthResponse()
         .token(token)
+        .expiresIn(3600)
         .userId(userId)
         .email(email)
         .name(name);
-    when(authenticationMapper.toResponse(any(UserSession.class))).thenReturn(authResponse);
+    when(authenticationMapper.toResponse(any(UserSession.class), any(Integer.class))).thenReturn(authResponse);
 
     // Simulating use case behavior
     when(googleAuthenticationUseCase.authenticateWithGoogle(command, requestId, flowId))
@@ -118,7 +119,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Request-ID", requestId.toString())
             .header("X-Flow-ID", flowId.toString())
-            .content("{\"code\":\"" + authCode + "\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(token))
         .andExpect(jsonPath("$.userId").value(userId.toString()))
@@ -150,7 +151,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
     // Then
     mockMvc.perform(post("/api/v1/auth/google")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"code\":\"" + authCode + "\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
         .andExpect(status().isBadRequest());
   }
 
@@ -174,7 +175,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Request-ID", requestId.toString())
             .header("X-Flow-ID", flowId.toString())
-            .content("{\"code\":\"" + authCode + "\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
         .andExpect(status().isInternalServerError());
   }
 
@@ -192,7 +193,8 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
       //Create request
         CreateUserRequest createUserRequest = new CreateUserRequest()
                 .authProvider(CreateUserRequest.AuthProviderEnum.GOOGLE)
-                .authCode(authCode);
+                .authCode(authCode)
+                .state("test-state");
 
       // Creation of objects required for the test
       EntityId entityId = new EntityId(userId);
@@ -212,7 +214,8 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
                       .contentType(MediaType.APPLICATION_JSON)
                       .header("X-Request-ID", requestId.toString())
                       .header("X-Flow-ID", flowId.toString())
-                      .content("{\"authProvider\":\"GOOGLE\",\"authCode\":\"" + authCode + "\"}"))
+                      .content("{\"authProvider\":\"GOOGLE\",\"authCode\":\"" + authCode
+                          + "\",\"state\":\"test-state\"}"))
               .andExpect(status().isInternalServerError());
 
     }

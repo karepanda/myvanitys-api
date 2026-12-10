@@ -43,6 +43,7 @@ class AuthenticationMapperTest {
         String code = "test-code";
         GoogleAuthRequest request = new GoogleAuthRequest();
         request.setCode(code);
+        request.setState("test-state");
 
         // When
         GoogleAuthCommand result = mapper.toCommand(request);
@@ -59,6 +60,7 @@ class AuthenticationMapperTest {
         String authorizationId = "test-user-id";
         String email = "test@example.com";
         String name = "Test User";
+        int expiresIn = 3600;
 
         final EntityId userId = new EntityId(UUID.randomUUID());
 
@@ -67,11 +69,12 @@ class AuthenticationMapperTest {
         UserSession session = UserSession.create(token, user);
 
         // When
-        AuthResponse response = mapper.toResponse(session);
+        AuthResponse response = mapper.toResponse(session, expiresIn);
 
         // Then
         assertThat(response).isNotNull();
         assertThat(response.getToken()).isEqualTo(token);
+        assertThat(response.getExpiresIn()).isEqualTo(expiresIn);
         assertThat(response.getUserId()).isEqualTo(userId.getValue());
         assertThat(response.getEmail()).isEqualTo(email);
         assertThat(response.getName()).isEqualTo(name);

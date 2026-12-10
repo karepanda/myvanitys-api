@@ -20,8 +20,5 @@ public interface CreateUserMapper {
     }
 
     @Mapping(source = "id.value", target = "userId")
-    @Mapping(target = "token", ignore = true)
-    @Mapping(target = "expiresIn", ignore = true)
-    @Mapping(target = "refreshToken", ignore = true)
     UserCreatedResponse toResponse(User user);
 }

@@ -35,6 +35,7 @@ class CreateUserMapperTest {
             CreateUserRequest request = new CreateUserRequest();
             request.setAuthProvider(CreateUserRequest.AuthProviderEnum.GOOGLE);
             request.setAuthCode("valid_code");
+            request.setState("test-state");
 
             // Act
             RegisterUserCommand command = createUserMapper.toCommand(request);
@@ -57,9 +58,6 @@ class CreateUserMapperTest {
         // Then
         assertThat(result).isNotNull();
         assertThat(result.getUserId()).isEqualTo(user.getId().getValue());
-        assertThat(result.getToken()).isNull();
-        assertThat(result.getExpiresIn()).isNull();
-        assertThat(result.getRefreshToken()).isNull();
     }
 
 

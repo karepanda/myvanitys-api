@@ -19,9 +19,10 @@ public interface AuthenticationMapper {
     return GoogleAuthCommand.of(request.getCode());
   }
 
-  @Mapping(source = "token", target = "token")
-  @Mapping(source = "user.id.value", target = "userId")
-  @Mapping(source = "user.email", target = "email")
-  @Mapping(source = "user.name", target = "name")
-  AuthResponse toResponse(UserSession session);
+  @Mapping(source = "session.token", target = "token")
+  @Mapping(source = "session.user.id.value", target = "userId")
+  @Mapping(source = "session.user.email", target = "email")
+  @Mapping(source = "session.user.name", target = "name")
+  @Mapping(source = "expiresIn", target = "expiresIn")
+  AuthResponse toResponse(UserSession session, Integer expiresIn);
 }

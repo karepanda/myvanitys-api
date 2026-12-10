@@ -6,6 +6,7 @@ import com.myvanitys.api.auth.application.port.primary.command.RegisterUserComma
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
+import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class AuthControllerTest {
   private AuthenticationMapper authenticationMapper;
   private CreateUserMapper createUserMapper;
   private RegisterUserUseCase registerUserUseCase;
+  private JwtProperties jwtProperties;
   private AuthController controller;
 
   @BeforeEach
@@ -43,11 +45,13 @@ class AuthControllerTest {
     authenticationMapper = mock(AuthenticationMapper.class);
     createUserMapper = mock(CreateUserMapper.class);
     registerUserUseCase = mock(RegisterUserUseCase.class);
+    jwtProperties = new JwtProperties();
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
         createUserMapper,
-        registerUserUseCase);
+        registerUserUseCase,
+        jwtProperties);
   }
 
   @Test
@@ -55,7 +59,8 @@ class AuthControllerTest {
     // Given
     CreateUserRequest request = new CreateUserRequest()
         .authProvider(CreateUserRequest.AuthProviderEnum.GOOGLE)
-        .authCode(AUTH_CODE);
+        .authCode(AUTH_CODE)
+        .state("test-state");
     RegisterUserCommand command = RegisterUserCommand.of("GOOGLE", AUTH_CODE);
 
     when(createUserMapper.toCommand(request)).thenReturn(command);
@@ -65,7 +70,7 @@ class AuthControllerTest {
     // When / Then
     UserRegistrationFailedException exception = assertThrows(
         UserRegistrationFailedException.class,
-        () -> controller.createUser(REQUEST_ID, FLOW_ID, request));
+        () -> controller.createUser(REQUEST_ID, FLOW_ID, request, null, null));
 
     assertEquals("User registration failed", exception.getMessage());
 

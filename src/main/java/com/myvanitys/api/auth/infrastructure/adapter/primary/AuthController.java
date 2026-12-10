@@ -9,6 +9,7 @@ import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
+import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
 import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.util.UUID;
 
 @Component
@@ -35,17 +37,23 @@ public class AuthController implements AuthenticationApiDelegate {
 
   private final RegisterUserUseCase registerUserUseCase;
 
+  private final JwtProperties jwtProperties;
+
   @Override
   public ResponseEntity<AuthResponse> authenticateWithGoogle(
       UUID xRequestID,
       UUID xFlowID,
-      @Valid GoogleAuthRequest googleAuthRequest) {
+      @Valid GoogleAuthRequest googleAuthRequest,
+      URI origin,
+      String xRequestedWith) {
 
     GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest);
 
     UserSession session = googleAuthenticationUseCase.authenticateWithGoogle(command, xRequestID, xFlowID).block();
 
-    AuthResponse response = authenticationMapper.toResponse(session);
+    AuthResponse response = authenticationMapper.toResponse(
+        session,
+        Math.toIntExact(jwtProperties.getExpiration()));
 
     return ResponseEntity.ok(response);
   }
@@ -54,7 +62,9 @@ public class AuthController implements AuthenticationApiDelegate {
   public ResponseEntity<UserCreatedResponse> createUser(
       UUID xRequestID,
       UUID xFlowID,
-      @Valid CreateUserRequest createUserRequest) {
+      @Valid CreateUserRequest createUserRequest,
+      URI origin,
+      String xRequestedWith) {
 
     RegisterUserCommand command = createUserMapper.toCommand(createUserRequest);
 

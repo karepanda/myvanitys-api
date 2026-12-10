@@ -72,13 +72,14 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
     var session = new UserSession("token", user);
     var response = new AuthResponse()
         .token("token")
+        .expiresIn(3600)
         .userId(userId)
         .email("user@example.com")
         .name("User");
     when(authenticationMapper.toCommand(any())).thenReturn(command);
     when(googleAuthenticationUseCase.authenticateWithGoogle(
         eq(command), eq(REQUEST_ID), eq(FLOW_ID))).thenReturn(Mono.just(session));
-    when(authenticationMapper.toResponse(session)).thenReturn(response);
+    when(authenticationMapper.toResponse(eq(session), any(Integer.class))).thenReturn(response);
   }
 
   @Test
@@ -170,6 +171,6 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .header("X-Request-ID", REQUEST_ID.toString())
         .header("X-Flow-ID", FLOW_ID.toString())
-        .content("{\"code\":\"valid-code\"}");
+        .content("{\"code\":\"valid-code\",\"state\":\"test-state\"}");
   }
 }
