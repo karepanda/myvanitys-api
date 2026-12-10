@@ -60,6 +60,8 @@ auth:
       # No default is provided on purpose; the application fails fast at startup if it is
       # missing or not exactly 32 bytes. See DEVELOPMENT.md.
       encryption-key: ${OAUTH_TRANSACTION_ENCRYPTION_KEY}
+      # Lifetime of the OAuth transaction and its browser binding cookie.
+      ttl: ${OAUTH_TRANSACTION_TTL:PT10M}
 
 # Info endpoint
 info:
