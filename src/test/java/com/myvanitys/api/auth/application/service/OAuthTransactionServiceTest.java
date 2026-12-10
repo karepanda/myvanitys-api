@@ -81,7 +81,7 @@ class OAuthTransactionServiceTest {
       assertThat(result.mode()).isEqualTo(OAuthTransactionMode.LOGIN);
       assertThat(result.transactionId()).isEqualTo(stored.getTransactionId());
 
-      String verifier = crypto.decrypt(new String(stored.getPkceVerifierEncrypted(), StandardCharsets.UTF_8));
+      String verifier = crypto.decrypt(stored.getPkceVerifierEncrypted());
       assertThat(result.codeChallenge()).isEqualTo(computeChallenge(verifier));
       assertThat(result.state()).isNotEqualTo(verifier);
       assertThat(result.codeChallenge()).isNotEqualTo(verifier);
@@ -163,7 +163,7 @@ class OAuthTransactionServiceTest {
           UUID.randomUUID(),
           sha256(state),
           BROWSER_BINDING,
-          crypto.encrypt(verifier).getBytes(StandardCharsets.UTF_8),
+          crypto.encrypt(verifier),
           mode,
           createdAt,
           expiresAt,

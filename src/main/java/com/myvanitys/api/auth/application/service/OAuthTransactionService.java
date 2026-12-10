@@ -42,7 +42,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     String state = generateState();
     String codeVerifier = generateCodeVerifier();
     String codeChallenge = computeCodeChallenge(codeVerifier);
-    byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier).getBytes(StandardCharsets.UTF_8);
+    byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier);
 
     Instant now = Instant.now();
     Instant expiresAt = now.plus(command.ttl().getSeconds(), ChronoUnit.SECONDS);
@@ -104,7 +104,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
                 }
                 String codeVerifier;
                 try {
-                  codeVerifier = crypto.decrypt(new String(transaction.getPkceVerifierEncrypted(), StandardCharsets.UTF_8));
+                  codeVerifier = crypto.decrypt(transaction.getPkceVerifierEncrypted());
                 } catch (Exception e) {
                   log.error("Error decrypting PKCE verifier. type={}", e.getClass().getName());
                   return Mono.error(new OAuthTransactionException("Invalid OAuth transaction verifier"));

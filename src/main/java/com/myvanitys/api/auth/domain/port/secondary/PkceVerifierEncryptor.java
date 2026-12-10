@@ -12,15 +12,15 @@ public interface PkceVerifierEncryptor {
    * Encrypts a plaintext PKCE verifier.
    *
    * @param verifier the plaintext verifier
-   * @return an opaque ciphertext representation
+   * @return the opaque ciphertext bytes (IV || ciphertext + tag)
    */
-  String encrypt(String verifier);
+  byte[] encrypt(String verifier);
 
   /**
    * Decrypts a ciphertext produced by {@link #encrypt(String)}.
    *
-   * @param ciphertext the opaque ciphertext
+   * @param ciphertext the opaque ciphertext bytes
    * @return the plaintext verifier
    */
-  String decrypt(String ciphertext);
+  String decrypt(byte[] ciphertext);
 }

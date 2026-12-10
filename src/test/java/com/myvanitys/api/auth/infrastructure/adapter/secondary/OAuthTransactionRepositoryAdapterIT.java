@@ -2,7 +2,6 @@ package com.myvanitys.api.auth.infrastructure.adapter.secondary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -74,7 +73,7 @@ class OAuthTransactionRepositoryAdapterIT extends AbstractIntegrationTest {
     void when_saved_then_findByStateHashRoundTripsEveryField() {
       // Given - a real ciphertext produced by the real encryptor
       String verifier = "round-trip-verifier";
-      byte[] ciphertext = encryptor.encrypt(verifier).getBytes(StandardCharsets.UTF_8);
+      byte[] ciphertext = encryptor.encrypt(verifier);
       byte[] stateHash = randomHash();
       byte[] browserBindingHash = randomHash();
       Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -105,8 +104,7 @@ class OAuthTransactionRepositoryAdapterIT extends AbstractIntegrationTest {
       assertThat(reloaded.getExpiresAt().truncatedTo(ChronoUnit.MICROS)).isEqualTo(expiresAt);
       assertThat(reloaded.getConsumedAt()).isNull();
 
-      String decrypted = encryptor.decrypt(
-          new String(reloaded.getPkceVerifierEncrypted(), StandardCharsets.UTF_8));
+      String decrypted = encryptor.decrypt(reloaded.getPkceVerifierEncrypted());
       assertThat(decrypted).isEqualTo(verifier);
     }
   }

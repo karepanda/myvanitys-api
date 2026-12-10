@@ -41,10 +41,10 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
    * Encrypts a PKCE verifier using AES-GCM.
    *
    * @param verifier the plaintext PKCE verifier
-   * @return the ciphertext prefixed with the 12-byte IV, Base64-encoded
+   * @return the IV-prefixed ciphertext bytes (IV || ciphertext + tag)
    */
   @Override
-  public String encrypt(String verifier) {
+  public byte[] encrypt(String verifier) {
     Objects.requireNonNull(verifier, "PKCE verifier cannot be null");
     try {
       byte[] iv = new byte[IV_BYTES];
@@ -55,7 +55,7 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
       byte[] combined = new byte[IV_BYTES + ciphertext.length];
       System.arraycopy(iv, 0, combined, 0, IV_BYTES);
       System.arraycopy(ciphertext, 0, combined, IV_BYTES, ciphertext.length);
-      return Base64.getEncoder().encodeToString(combined);
+      return combined;
     } catch (Exception e) {
       throw new OAuthTransactionCryptoException("Failed to encrypt PKCE verifier", e);
     }
@@ -64,21 +64,20 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
   /**
    * Decrypts a PKCE verifier produced by {@link #encrypt(String)}.
    *
-   * @param ciphertext the Base64-encoded ciphertext (IV-prefixed)
+   * @param ciphertext the IV-prefixed ciphertext bytes (IV || ciphertext + tag)
    * @return the plaintext PKCE verifier
    */
   @Override
-  public String decrypt(String ciphertext) {
+  public String decrypt(byte[] ciphertext) {
     Objects.requireNonNull(ciphertext, "Ciphertext cannot be null");
     try {
-      byte[] combined = Base64.getDecoder().decode(ciphertext);
-      if (combined.length <= IV_BYTES) {
+      if (ciphertext.length <= IV_BYTES) {
         throw new OAuthTransactionCryptoException("Ciphertext too short");
       }
       byte[] iv = new byte[IV_BYTES];
-      byte[] encrypted = new byte[combined.length - IV_BYTES];
-      System.arraycopy(combined, 0, iv, 0, IV_BYTES);
-      System.arraycopy(combined, IV_BYTES, encrypted, 0, encrypted.length);
+      byte[] encrypted = new byte[ciphertext.length - IV_BYTES];
+      System.arraycopy(ciphertext, 0, iv, 0, IV_BYTES);
+      System.arraycopy(ciphertext, IV_BYTES, encrypted, 0, encrypted.length);
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
       byte[] plaintext = cipher.doFinal(encrypted);
