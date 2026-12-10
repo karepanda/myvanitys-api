@@ -3,8 +3,19 @@ package com.myvanitys.api.auth.domain.port.secondary;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
+
 
 public interface GoogleAuthClient {
+
+  /**
+   * Builds the Google authorization endpoint URI for the authorization code flow with PKCE.
+   *
+   * @param state the opaque value echoed back by Google on callback
+   * @param codeChallenge the S256 PKCE code challenge derived from the server-side verifier
+   * @return the fully encoded authorization URI, including scopes and client configuration
+   */
+  URI buildAuthorizationUri(String state, String codeChallenge);
 
   /**
    * Exchanges a Google authorization code for user information.

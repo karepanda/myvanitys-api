@@ -15,14 +15,22 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import java.net.URI;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class GoogleAuthClientAdapter implements GoogleAuthClient {
+
+  private static final String AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+
+  private static final String AUTHORIZATION_SCOPE =
+      "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email";
 
   private static final String TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
@@ -33,6 +41,22 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
   private final GoogleClientProperties googleClientProperties;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
+
+  @Override
+  public URI buildAuthorizationUri(String state, String codeChallenge) {
+    return UriComponentsBuilder.fromUriString(AUTHORIZATION_ENDPOINT)
+        .queryParam("client_id", googleClientProperties.getClientId())
+        .queryParam("redirect_uri", googleClientProperties.getRedirectUri())
+        .queryParam("response_type", "code")
+        .queryParam("scope", AUTHORIZATION_SCOPE)
+        .queryParam("prompt", "select_account")
+        .queryParam("state", state)
+        .queryParam("code_challenge", codeChallenge)
+        .queryParam("code_challenge_method", "S256")
+        .build()
+        .encode()
+        .toUri();
+  }
 
   @Override
   public Mono<GoogleUserInfo> exchangeCodeForUserInfo(String authorizationCode, String redirectUri) {
