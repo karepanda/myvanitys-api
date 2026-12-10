@@ -1,7 +1,5 @@
 package com.myvanitys.api.auth.infrastructure.config;
 
-import com.myvanitys.api.auth.application.service.OAuthTransactionService;
-import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
 import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
 import com.myvanitys.api.auth.infrastructure.security.OAuthTransactionCrypto;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,11 +20,5 @@ public class OAuthTransactionConfig {
   public PkceVerifierEncryptor pkceVerifierEncryptor(
       @Value("${auth.oauth.transaction.encryption-key}") String base64Key) {
     return new OAuthTransactionCrypto(base64Key);
-  }
-
-  @Bean
-  public OAuthTransactionService oauthTransactionService(
-      OAuthTransactionRepository repository, PkceVerifierEncryptor encryptor) {
-    return new OAuthTransactionService(repository, encryptor);
   }
 }

@@ -21,7 +21,7 @@ public interface OAuthTransactionRepository {
    * Finds a transaction by its state hash.
    *
    * @param stateHash the SHA-256 hash of the OAuth state parameter
-   * @return the transaction if present and not expired, empty otherwise
+   * @return the transaction if present, empty otherwise (expiry is checked by the caller)
    */
   Mono<Optional<OAuthTransaction>> findByStateHash(byte[] stateHash);
 

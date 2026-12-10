@@ -3,7 +3,6 @@ package com.myvanitys.api.auth.infrastructure.security;
 import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
 
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import java.nio.charset.StandardCharsets;
@@ -16,21 +15,26 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
   private static final int GCM_TAG_BITS = 128;
   private static final int IV_BYTES = 12;
   private static final int KEY_BITS = 256;
+  private static final String KEY_ERROR_MESSAGE =
+      "OAuth transaction encryption key must be a base64-encoded 32-byte key";
 
   private final SecretKey key;
   private final SecureRandom secureRandom = new SecureRandom();
 
   public OAuthTransactionCrypto(String base64Key) {
-    Objects.requireNonNull(base64Key, "OAuth transaction encryption key cannot be null");
-    byte[] decoded = Base64.getDecoder().decode(base64Key);
+    if (base64Key == null) {
+      throw new OAuthTransactionCryptoException(KEY_ERROR_MESSAGE);
+    }
+    byte[] decoded;
+    try {
+      decoded = Base64.getDecoder().decode(base64Key);
+    } catch (IllegalArgumentException e) {
+      throw new OAuthTransactionCryptoException(KEY_ERROR_MESSAGE, e);
+    }
     if (decoded.length != KEY_BITS / 8) {
-      throw new IllegalArgumentException("OAuth transaction encryption key must be " + KEY_BITS + " bits");
+      throw new OAuthTransactionCryptoException(KEY_ERROR_MESSAGE);
     }
     this.key = new javax.crypto.spec.SecretKeySpec(decoded, "AES");
-  }
-
-  public OAuthTransactionCrypto(SecretKey key) {
-    this.key = Objects.requireNonNull(key, "OAuth transaction encryption key cannot be null");
   }
 
   /**
@@ -83,16 +87,6 @@ public final class OAuthTransactionCrypto implements PkceVerifierEncryptor {
       throw e;
     } catch (Exception e) {
       throw new OAuthTransactionCryptoException("Failed to decrypt PKCE verifier", e);
-    }
-  }
-
-  public static OAuthTransactionCrypto generateNew() {
-    try {
-      KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
-      keyGenerator.init(KEY_BITS);
-      return new OAuthTransactionCrypto(keyGenerator.generateKey());
-    } catch (Exception e) {
-      throw new OAuthTransactionCryptoException("Failed to generate encryption key", e);
     }
   }
 }
