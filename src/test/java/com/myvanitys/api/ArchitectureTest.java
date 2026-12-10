@@ -15,7 +15,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * that fixed each one: TokenService/EntityId/UnauthorizedException relocation to close cross-context leaks, ProductReview's Spring
  * dependency removed from domain, and FindProductService's persistence coupling replaced with proper ProductRepository port methods).
  * <p>
- * All 7 rules below are active with zero known violations. If a future change breaks one, that is a real architecture regression to fix —
+ * All 8 rules below are active with zero known violations. If a future change breaks one, that is a real architecture regression to fix —
  * not a rule to loosen.
  */
 @AnalyzeClasses(
@@ -91,5 +91,16 @@ class ArchitectureTest {
       noClasses()
           .that().resideInAPackage("..application..")
           .should().dependOnClassesThat().resideInAPackage("..infrastructure.persistence..");
+
+  // The application layer must reach infrastructure only through domain ports. The only prior
+  // violation was OAuthTransactionService depending on OAuthTransactionCrypto (SEC-23); it now
+  // depends on the domain port PkceVerifierEncryptor. No classes need excluding today.
+  // TODO(SEC-23): if an unrelated application class is found to depend on infrastructure, do not
+  // fix it in this task — record it in the report and exclude it explicitly here with a reason.
+  @ArchTest
+  static final ArchRule application_does_not_depend_on_infrastructure =
+      noClasses()
+          .that().resideInAPackage("..application..")
+          .should().dependOnClassesThat().resideInAPackage("..infrastructure..");
 
 }

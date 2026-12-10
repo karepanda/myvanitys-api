@@ -27,3 +27,28 @@ If the Maven configuration does not work properly, you can use this alternative:
     - **Main class**: `com.myvanitys.api.YourMainClass` (adjust according to your main class)
     - **VM options**: `-Dspring.profiles.active=local`
 4. Click **Apply** and then **OK**
+
+## Required environment variables
+
+### OAuth transaction encryption key
+
+The OAuth transaction flow encrypts the PKCE code verifier at rest with AES-256-GCM. Provide a
+base64-encoded 32-byte key through the `OAUTH_TRANSACTION_ENCRYPTION_KEY` environment variable
+(mapped to `auth.oauth.transaction.encryption-key`).
+
+There is intentionally **no default key in the repository**. The application fails fast at startup
+if the key is missing, is not valid base64, or does not decode to exactly 32 bytes.
+
+Generate one and export it before running the application:
+
+```bash
+openssl rand -base64 32
+```
+
+```bash
+export OAUTH_TRANSACTION_ENCRYPTION_KEY="<value printed above>"
+```
+
+The `test` profile ships its own throwaway key in `src/test/resources/application-test.yml`; never
+reuse that value outside tests.
+

@@ -53,3 +53,8 @@ auth:
   rate-limit:
     hmac-secret: "fake-local-auth-rate-limit-hmac-secret"
 
+  oauth:
+    transaction:
+      # Local-only key: base64 of 32 zero bytes. Never use outside local.
+      encryption-key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+

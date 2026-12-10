@@ -54,6 +54,12 @@ auth:
     refresh-per-minute: ${AUTH_RATE_LIMIT_REFRESH_PER_MINUTE:60}
     hmac-secret: ${AUTH_RATE_LIMIT_HMAC_SECRET}
     client-ip-header: ${AUTH_RATE_LIMIT_CLIENT_IP_HEADER:}
+  oauth:
+    transaction:
+      # Base64-encoded 32-byte AES key for encrypting the PKCE verifier at rest.
+      # No default is provided on purpose; the application fails fast at startup if it is
+      # missing or not exactly 32 bytes. See DEVELOPMENT.md.
+      encryption-key: ${OAUTH_TRANSACTION_ENCRYPTION_KEY}
 
 # Info endpoint
 info:
