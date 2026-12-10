@@ -1,6 +1,7 @@
 package com.myvanitys.api.auth.application.port.primary;
 
-import com.myvanitys.api.auth.application.port.primary.command.OAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import reactor.core.publisher.Mono;
@@ -16,7 +17,7 @@ public interface OAuthTransactionUseCase {
    * @param command the initiation command containing browser binding hash, mode and TTL
    * @return the generated state, PKCE code challenge and transaction identifier (never the verifier)
    */
-  Mono<OAuthTransactionResult> createTransaction(OAuthTransactionCommand command);
+  Mono<OAuthTransactionResult> createTransaction(InitiateOAuthTransactionCommand command);
 
   /**
    * Validates and consumes an OAuth transaction on callback.
@@ -30,5 +31,5 @@ public interface OAuthTransactionUseCase {
    * @return the consumed transaction and its decrypted PKCE verifier for server-side use only
    * @throws com.myvanitys.api.auth.domain.exception.OAuthTransactionException if validation fails
    */
-  Mono<ConsumedOAuthTransaction> consumeTransaction(OAuthTransactionCommand command);
+  Mono<ConsumedOAuthTransaction> consumeTransaction(CallbackOAuthTransactionCommand command);
 }

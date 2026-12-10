@@ -18,7 +18,8 @@ import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.myvanitys.api.auth.application.port.primary.command.OAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
@@ -63,7 +64,7 @@ class OAuthTransactionServiceTest {
     @Test
     void when_initiate_then_generatesStateAndCodeChallengeAndStoresEncryptedVerifier() {
       // Given
-      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+      InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
           BROWSER_BINDING, OAuthTransactionMode.LOGIN, Duration.ofMinutes(5));
       when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
@@ -90,7 +91,7 @@ class OAuthTransactionServiceTest {
     @Test
     void when_registerMode_then_preservesRegisterModeInSavedTransaction() {
       // Given
-      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+      InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
           BROWSER_BINDING, OAuthTransactionMode.REGISTER, Duration.ofMinutes(5));
       when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
@@ -107,7 +108,7 @@ class OAuthTransactionServiceTest {
     void when_initiate_then_expiresAtEqualsCreatedAtPlusTtl() {
       // Given
       Duration ttl = Duration.ofMinutes(5);
-      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+      InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
           BROWSER_BINDING, OAuthTransactionMode.LOGIN, ttl);
       when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
@@ -124,7 +125,7 @@ class OAuthTransactionServiceTest {
     @Test
     void when_createTransactionTwice_then_stateAndCiphertextDiffer() {
       // Given
-      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+      InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
           BROWSER_BINDING, OAuthTransactionMode.LOGIN, Duration.ofMinutes(5));
       when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
@@ -147,8 +148,8 @@ class OAuthTransactionServiceTest {
   @Nested
   class ConsumeTransaction {
 
-    private OAuthTransactionCommand callbackCommand(String state) {
-      return OAuthTransactionCommand.callback(state, BROWSER_BINDING);
+    private CallbackOAuthTransactionCommand callbackCommand(String state) {
+      return new CallbackOAuthTransactionCommand(state, BROWSER_BINDING);
     }
 
     private OAuthTransaction storedTransaction(
@@ -174,7 +175,7 @@ class OAuthTransactionServiceTest {
     @Test
     void when_validTransaction_then_consumesAndReturnsDecryptedVerifierForServerSideExchange() {
       // Given - run the real initiation so the challenge and encrypted verifier are consistent
-      OAuthTransactionCommand initiate = OAuthTransactionCommand.initiate(
+      InitiateOAuthTransactionCommand initiate = new InitiateOAuthTransactionCommand(
           BROWSER_BINDING, OAuthTransactionMode.LOGIN, Duration.ofMinutes(5));
       when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
@@ -245,7 +246,7 @@ class OAuthTransactionServiceTest {
 
       // When / Then - different browser binding
       StepVerifier.create(target.consumeTransaction(
-              OAuthTransactionCommand.callback(state, hash((byte) 2))))
+              new CallbackOAuthTransactionCommand(state, hash((byte) 2))))
           .expectErrorMatches(e -> e instanceof OAuthTransactionException
               && e.getMessage().contains("browser binding mismatch"))
           .verify();

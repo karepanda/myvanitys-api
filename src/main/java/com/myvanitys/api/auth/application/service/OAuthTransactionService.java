@@ -1,7 +1,8 @@
 package com.myvanitys.api.auth.application.service;
 
 import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
-import com.myvanitys.api.auth.application.port.primary.command.OAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
@@ -36,7 +37,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
   private final SecureRandom secureRandom = new SecureRandom();
 
   @Override
-  public Mono<OAuthTransactionResult> createTransaction(OAuthTransactionCommand command) {
+  public Mono<OAuthTransactionResult> createTransaction(InitiateOAuthTransactionCommand command) {
     Objects.requireNonNull(command, "command cannot be null");
 
     String state = generateState();
@@ -70,7 +71,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
   }
 
   @Override
-  public Mono<ConsumedOAuthTransaction> consumeTransaction(OAuthTransactionCommand command) {
+  public Mono<ConsumedOAuthTransaction> consumeTransaction(CallbackOAuthTransactionCommand command) {
     Objects.requireNonNull(command, "command cannot be null");
     Objects.requireNonNull(command.state(), "state cannot be null");
 
