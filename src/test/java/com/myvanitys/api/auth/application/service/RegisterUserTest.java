@@ -44,9 +44,9 @@ class RegisterUserTest {
   @InjectMocks
   private RegisterUser registerUser;
 
-  private final String defaultRedirectUri = "https://www.myvanitys.com/callback";
-
   private final String authCode = "test-auth-code";
+
+  private final String codeVerifier = "test-code-verifier";
 
   private final UUID requestId = UUID.randomUUID();
 
@@ -77,7 +77,7 @@ class RegisterUserTest {
     Instant now = Instant.now();
     user = new User(userId, googleUserId, userEmail, userName, now);
 
-    command = new RegisterUserCommand("google", authCode, defaultRedirectUri, now);
+    command = new RegisterUserCommand("google", authCode, codeVerifier, now);
 
     // Crear TokenClaims según tu implementación actual
     Instant issuedAt = Instant.now();
@@ -89,7 +89,7 @@ class RegisterUserTest {
   @DisplayName("Should successfully register a new user")
   void shouldRegisterNewUser() {
     // Arrange
-    when(googleAuthClient.exchangeCodeForUserInfo(authCode, defaultRedirectUri))
+    when(googleAuthClient.exchangeCodeForUserInfo(authCode, codeVerifier))
         .thenReturn(Mono.just(googleUserInfo));
     when(userRepository.findByAuthorizationId(googleUserId))
         .thenReturn(Mono.empty());
@@ -115,7 +115,7 @@ class RegisterUserTest {
   @DisplayName("Should throw UserAlreadyExistsException when user exists")
   void shouldThrowExceptionWhenUserExists() {
     // Arrange
-    when(googleAuthClient.exchangeCodeForUserInfo(authCode, defaultRedirectUri))
+    when(googleAuthClient.exchangeCodeForUserInfo(authCode, codeVerifier))
         .thenReturn(Mono.just(googleUserInfo));
     when(userRepository.findByAuthorizationId(googleUserId))
         .thenReturn(Mono.just(user));
@@ -131,7 +131,7 @@ class RegisterUserTest {
   void shouldThrowExceptionForUnsupportedProvider() {
     // Arrange
     RegisterUserCommand invalidCommand = new RegisterUserCommand(
-        "facebook", authCode, defaultRedirectUri, Instant.now());
+        "facebook", authCode, codeVerifier, Instant.now());
 
     // Act & Assert
     StepVerifier.create(registerUser.execute(invalidCommand, requestId, flowId))
@@ -144,7 +144,7 @@ class RegisterUserTest {
   void shouldThrowExceptionWhenGoogleAuthFails(CapturedOutput output) {
     // Arrange
     String secret = "synthetic-provider-secret";
-    when(googleAuthClient.exchangeCodeForUserInfo(authCode, defaultRedirectUri))
+    when(googleAuthClient.exchangeCodeForUserInfo(authCode, codeVerifier))
         .thenReturn(Mono.error(new RuntimeException(secret)));
 
     // Act & Assert

@@ -11,7 +11,6 @@ import com.myvanitys.api.auth.domain.port.secondary.UserRepository;
 import com.myvanitys.api.common.LogSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -28,16 +27,11 @@ public class GoogleAuthentication implements GoogleAuthenticationUseCase {
 
   private final TokenGenerator tokenGenerator;
 
-  @Value("${google.oauth.redirect-uri:https://www.myvanitys.com/callback}")
-  private String defaultRedirectUri;
-
   @Override
   public Mono<UserSession> authenticateWithGoogle(GoogleAuthCommand command, UUID requestId, UUID flowId) {
     log.info("Processing Google authentication. RequestID: {}, FlowID: {}", requestId, flowId);
 
-    String redirectUri = command.redirectUri() != null ? command.redirectUri() : defaultRedirectUri;
-
-    return googleAuthClient.exchangeCodeForUserInfo(command.code(), redirectUri)
+    return googleAuthClient.exchangeCodeForUserInfo(command.code(), command.codeVerifier())
         .flatMap(googleUserInfo -> {
           log.info("Retrieved user info from Google. User ID: {}, Email: {}",
               LogSanitizer.maskId(), LogSanitizer.maskEmail(googleUserInfo.email()));

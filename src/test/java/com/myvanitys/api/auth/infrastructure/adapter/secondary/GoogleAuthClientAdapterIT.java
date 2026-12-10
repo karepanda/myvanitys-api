@@ -10,6 +10,8 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
@@ -38,6 +40,7 @@ class GoogleAuthClientAdapterIT {
   private static final String USER_INFO_PATH = "/userinfo";
   private static final String CONFIGURED_REDIRECT_URI = "https://localhost/callback";
   private static final String AUTHORIZATION_CODE = "test-authorization-code";
+  private static final String CODE_VERIFIER = "test-code-verifier";
 
   @RegisterExtension
   static WireMockExtension wireMockServer = WireMockExtension.newInstance()
@@ -123,7 +126,7 @@ class GoogleAuthClientAdapterIT {
                 "{\"sub\":\"12345\",\"email\":\"testuser@example.com\",\"name\":\"Test User\",\"picture\":\"https://test.com/pic.jpg\"}")));
 
     // Act
-    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CONFIGURED_REDIRECT_URI);
+    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CODE_VERIFIER);
 
     // Assert using StepVerifier
     StepVerifier.create(result)
@@ -138,6 +141,13 @@ class GoogleAuthClientAdapterIT {
     // Verify that the requests were received by WireMock
     wireMockServer.verify(postRequestedFor(urlEqualTo(TOKEN_PATH)));
     wireMockServer.verify(getRequestedFor(urlEqualTo(USER_INFO_PATH)));
+
+    String tokenRequestBody = URLDecoder.decode(
+        wireMockServer.findAll(postRequestedFor(urlEqualTo(TOKEN_PATH))).getFirst().getBodyAsString(),
+        StandardCharsets.UTF_8);
+    assertThat(tokenRequestBody)
+        .contains("code_verifier=" + CODE_VERIFIER)
+        .contains("redirect_uri=" + CONFIGURED_REDIRECT_URI);
   }
 
   @Test
@@ -147,7 +157,7 @@ class GoogleAuthClientAdapterIT {
 
     // Act & Assert
     Mono<GoogleUserInfo> result =
-        googleAuthClientAdapter.exchangeCodeForUserInfo("invalid-code", CONFIGURED_REDIRECT_URI);
+        googleAuthClientAdapter.exchangeCodeForUserInfo("invalid-code", CODE_VERIFIER);
 
     StepVerifier.create(result)
         .expectErrorMatches(throwable ->
@@ -191,7 +201,7 @@ class GoogleAuthClientAdapterIT {
 
     // Act
     Mono<GoogleUserInfo> result =
-        googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CONFIGURED_REDIRECT_URI);
+        googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CODE_VERIFIER);
 
     // Assert
     StepVerifier.create(result)
@@ -218,7 +228,7 @@ class GoogleAuthClientAdapterIT {
 
     // Act
     Mono<GoogleUserInfo> result =
-        googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CONFIGURED_REDIRECT_URI);
+        googleAuthClientAdapter.exchangeCodeForUserInfo(AUTHORIZATION_CODE, CODE_VERIFIER);
 
     // Assert
     StepVerifier.create(result)
@@ -253,7 +263,7 @@ class GoogleAuthClientAdapterIT {
             .withBody("{\"error\":\"invalid_token\"}")));
 
     // Act & Assert
-    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CONFIGURED_REDIRECT_URI);
+    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CODE_VERIFIER);
 
     StepVerifier.create(result)
         .expectErrorMatches(throwable ->
@@ -285,7 +295,7 @@ class GoogleAuthClientAdapterIT {
             .withBody("{\"sub\":\"12345\",\"name\":\"Test User\"}")));  // Missing email
 
     // Act & Assert
-    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CONFIGURED_REDIRECT_URI);
+    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CODE_VERIFIER);
 
     StepVerifier.create(result)
         .expectErrorMatches(throwable ->
@@ -317,7 +327,7 @@ class GoogleAuthClientAdapterIT {
             .withBody("{\"sub\":\"12345\",\"email\":\"not-an-email\",\"name\":\"Test User\",\"picture\":\"https://test.com/pic.jpg\"}")));
 
     // Act & Assert
-    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CONFIGURED_REDIRECT_URI);
+    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CODE_VERIFIER);
 
     StepVerifier.create(result)
         .expectErrorMatches(throwable ->
@@ -349,7 +359,7 @@ class GoogleAuthClientAdapterIT {
             .withBody("{\"sub\":\"12345\",\"email\":\"testuser@example.com\",\"picture\":\"https://test.com/pic.jpg\"}")));
 
     // Act & Assert
-    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CONFIGURED_REDIRECT_URI);
+    Mono<GoogleUserInfo> result = googleAuthClientAdapter.exchangeCodeForUserInfo(authorizationCode, CODE_VERIFIER);
 
     StepVerifier.create(result)
         .assertNext(googleUserInfo -> {

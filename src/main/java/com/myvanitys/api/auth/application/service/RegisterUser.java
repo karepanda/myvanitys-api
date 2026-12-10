@@ -16,7 +16,6 @@ import com.myvanitys.api.common.LogSanitizer;
 import com.myvanitys.api.common.valueobject.EntityId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -34,9 +33,6 @@ public class RegisterUser implements RegisterUserUseCase {
 
   private final TokenGenerator tokenGenerator;
 
-  @Value("${google.oauth.redirect-uri:https://www.myvanitys.com/callback}")
-  private String defaultRedirectUri;
-
   @Override
   public Mono<UserRegistrationResult> execute(RegisterUserCommand command, UUID requestId, UUID flowId) {
     log.info("Processing user registration. supportedProvider={}, RequestID: {}, FlowID: {}",
@@ -47,9 +43,7 @@ public class RegisterUser implements RegisterUserUseCase {
           "Unsupported authentication provider: " + command.provider()));
     }
 
-    String redirectUri = command.redirectUri() != null ? command.redirectUri() : defaultRedirectUri;
-
-    return googleAuthClient.exchangeCodeForUserInfo(command.code(), redirectUri)
+    return googleAuthClient.exchangeCodeForUserInfo(command.code(), command.codeVerifier())
         .flatMap(googleUserInfo -> {
           log.info("Retrieved user info from Google. User ID: {}, Email: {}",
               LogSanitizer.maskId(), LogSanitizer.maskEmail(googleUserInfo.email()));

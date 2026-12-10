@@ -24,13 +24,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 class AuthenticationLogRedactionTest {
 
   private static final String SYNTHETIC_AUTH_CODE = "synthetic-secret-authorization-code";
+
+  private static final String SYNTHETIC_CODE_VERIFIER = "synthetic-secret-pkce-verifier";
 
   private static final String SYNTHETIC_EMAIL = "jane.doe@example.com";
 
@@ -54,7 +55,6 @@ class AuthenticationLogRedactionTest {
   @BeforeEach
   void setUp() {
     googleAuthentication = new GoogleAuthentication(googleAuthClient, userRepository, tokenGenerator);
-    ReflectionTestUtils.setField(googleAuthentication, "defaultRedirectUri", "http://localhost:5173/callback");
 
     logger = (Logger) LoggerFactory.getLogger(GoogleAuthentication.class);
     logger.setLevel(Level.INFO);
@@ -70,13 +70,12 @@ class AuthenticationLogRedactionTest {
 
   @Test
   void shouldNotLogAuthorizationCodeOrEmail() {
-    String redirectUri = "http://localhost:5173/callback";
-    GoogleAuthCommand command = GoogleAuthCommand.of(SYNTHETIC_AUTH_CODE, redirectUri);
+    GoogleAuthCommand command = GoogleAuthCommand.of(SYNTHETIC_AUTH_CODE, SYNTHETIC_CODE_VERIFIER);
     GoogleUserInfo googleUserInfo = new GoogleUserInfo(SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe", "https://example.com/pic.jpg");
 
     User user = new User(new EntityId(UUID.randomUUID()), SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe");
 
-    when(googleAuthClient.exchangeCodeForUserInfo(SYNTHETIC_AUTH_CODE, redirectUri))
+    when(googleAuthClient.exchangeCodeForUserInfo(SYNTHETIC_AUTH_CODE, SYNTHETIC_CODE_VERIFIER))
         .thenReturn(Mono.just(googleUserInfo));
     when(userRepository.findByAuthorizationId(SYNTHETIC_GOOGLE_ID)).thenReturn(Mono.just(user));
     when(tokenGenerator.createClaimsFromUser(user)).thenReturn(null);
@@ -89,6 +88,7 @@ class AuthenticationLogRedactionTest {
         .reduce("", (a, b) -> a + "\n" + b);
 
     assertThat(logged).doesNotContain(SYNTHETIC_AUTH_CODE);
+    assertThat(logged).doesNotContain(SYNTHETIC_CODE_VERIFIER);
     assertThat(logged).doesNotContain(SYNTHETIC_EMAIL);
     assertThat(logged).doesNotContain(SYNTHETIC_GOOGLE_ID);
     assertThat(logged).contains("***@example.com");

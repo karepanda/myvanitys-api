@@ -8,30 +8,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class GoogleAuthCommandTest {
 
     @Test
-    @DisplayName("Should create GoogleAuthCommand when code and redirectUri are valid")
+    @DisplayName("Should create GoogleAuthCommand when code and codeVerifier are valid")
     void shouldCreateCommandWhenValid() {
         // Arrange
         String validCode = "valid-auth-code";
-        String validRedirectUri = "https://example.com/callback";
+        String validCodeVerifier = "valid-code-verifier";
 
         // Act
-        GoogleAuthCommand command = new GoogleAuthCommand(validCode, validRedirectUri);
+        GoogleAuthCommand command = new GoogleAuthCommand(validCode, validCodeVerifier);
 
         // Assert
         assertNotNull(command);
         assertEquals(validCode, command.code());
-        assertEquals(validRedirectUri, command.redirectUri());
+        assertEquals(validCodeVerifier, command.codeVerifier());
     }
 
     @Test
     @DisplayName("Should throw exception when code is null")
     void shouldThrowWhenCodeIsNull() {
         // Arrange
-        String redirectUri = "https://example.com/callback";
+        String codeVerifier = "valid-code-verifier";
 
         // Act & Assert
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
-                new GoogleAuthCommand(null, redirectUri)
+                new GoogleAuthCommand(null, codeVerifier)
         );
         assertEquals("Authorization code cannot be null or blank", exception.getMessage());
     }
@@ -40,11 +40,11 @@ class GoogleAuthCommandTest {
     @DisplayName("Should throw exception when code is blank")
     void shouldThrowWhenCodeIsBlank() {
         // Arrange
-        String redirectUri = "https://example.com/callback";
+        String codeVerifier = "valid-code-verifier";
 
         // Act & Assert
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
-                new GoogleAuthCommand("  ", redirectUri)
+                new GoogleAuthCommand("  ", codeVerifier)
         );
         assertEquals("Authorization code cannot be null or blank", exception.getMessage());
     }
@@ -53,14 +53,15 @@ class GoogleAuthCommandTest {
     void shouldCreateCommandUsingStaticOfMethodWithBothParams(){
         //Arrange
         String validCode = "valid-auth-code";
-        String validRedirectUri = "https://example.com/callback";
+        String validCodeVerifier = "valid-code-verifier";
 
         //Act
-        GoogleAuthCommand command = GoogleAuthCommand.of(validCode, validRedirectUri);
+        GoogleAuthCommand command = GoogleAuthCommand.of(validCode, validCodeVerifier);
 
         //Assert
         assertNotNull(command.code());
-        assertNotNull(GoogleAuthCommand.of(validCode, validRedirectUri));
+        assertEquals(validCodeVerifier, command.codeVerifier());
+        assertNotNull(GoogleAuthCommand.of(validCode, validCodeVerifier));
     }
 
     @Test
@@ -73,6 +74,7 @@ class GoogleAuthCommandTest {
 
         //Assert
         assertNotNull(command.code());
+        assertNull(command.codeVerifier());
         assertNotNull(GoogleAuthCommand.of(validCode));
     }
 

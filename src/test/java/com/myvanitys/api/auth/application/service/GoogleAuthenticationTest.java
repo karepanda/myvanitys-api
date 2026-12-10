@@ -25,7 +25,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -44,12 +43,11 @@ class GoogleAuthenticationTest {
   @InjectMocks
   private GoogleAuthentication target;
 
-  private static final String DEFAULT_REDIRECT_URI = "http://localhost:5173/callback";
+  private static final String CODE_VERIFIER = "test-code-verifier";
 
   @BeforeEach
   void setUp() {
     target = new GoogleAuthentication(googleAuthClient, userRepository, tokenGenerator);
-    ReflectionTestUtils.setField(target, "defaultRedirectUri", DEFAULT_REDIRECT_URI);
   }
 
   @Nested
@@ -60,14 +58,14 @@ class GoogleAuthenticationTest {
       // Given
       UUID requestId = UUID.randomUUID();
       UUID flowId = UUID.randomUUID();
-      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", DEFAULT_REDIRECT_URI);
+      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", CODE_VERIFIER);
 
       GoogleUserInfo googleUserInfo = new GoogleUserInfo("google-user-id", "user@example.com", "Jane Doe", "https://example.com/pic.jpg");
       EntityId userId = new EntityId(UUID.randomUUID());
       User existingUser = new User(userId, "google-user-id", "user@example.com", "Jane Doe");
       TokenClaims tokenClaims = new TokenClaims(existingUser, Instant.now(), Instant.now().plusSeconds(3600));
 
-      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), DEFAULT_REDIRECT_URI))
+      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), CODE_VERIFIER))
           .thenReturn(Mono.just(googleUserInfo));
 
       when(userRepository.findByAuthorizationId("google-user-id"))
@@ -88,6 +86,7 @@ class GoogleAuthenticationTest {
       assertThat(result.token()).isEqualTo("dummy-jwt-token");
       assertThat(result.user()).isSameAs(existingUser);
 
+      verify(googleAuthClient).exchangeCodeForUserInfo(command.code(), CODE_VERIFIER);
       verify(userRepository).findByAuthorizationId("google-user-id");
       verify(tokenGenerator).createClaimsFromUser(existingUser);
       verify(tokenGenerator).generateToken(any());
@@ -98,11 +97,11 @@ class GoogleAuthenticationTest {
       // Given
       UUID requestId = UUID.randomUUID();
       UUID flowId = UUID.randomUUID();
-      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", DEFAULT_REDIRECT_URI);
+      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", CODE_VERIFIER);
 
       GoogleUserInfo googleUserInfo = new GoogleUserInfo("google-user-id", "user@example.com", "Jane Doe", "https://example.com/pic.jpg");
 
-      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), DEFAULT_REDIRECT_URI))
+      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), CODE_VERIFIER))
           .thenReturn(Mono.just(googleUserInfo));
 
       when(userRepository.findByAuthorizationId("google-user-id"))
@@ -120,18 +119,18 @@ class GoogleAuthenticationTest {
     }
 
     @Test
-    void when_givenCommandWithoutRedirectUri_then_usesDefaultRedirectUri() {
+    void when_commandHasNoCodeVerifier_then_passesNullVerifierToClient() {
       // Given
       UUID requestId = UUID.randomUUID();
       UUID flowId = UUID.randomUUID();
-      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", null);
+      GoogleAuthCommand command = GoogleAuthCommand.of("authorization-code");
 
       GoogleUserInfo googleUserInfo = new GoogleUserInfo("google-user-id", "user@example.com", "Jane Doe", "https://example.com/pic.jpg");
       EntityId userId = new EntityId(UUID.randomUUID());
       User user = new User(userId, "google-user-id", "user@example.com", "Jane Doe");
       TokenClaims tokenClaims = new TokenClaims(user, Instant.now(), Instant.now().plusSeconds(3600));
 
-      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), DEFAULT_REDIRECT_URI))
+      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), null))
           .thenReturn(Mono.just(googleUserInfo));
 
       when(userRepository.findByAuthorizationId("google-user-id"))
@@ -151,7 +150,7 @@ class GoogleAuthenticationTest {
       assertThat(result.token()).isEqualTo("dummy-jwt-token");
       assertThat(result.user()).isSameAs(user);
 
-      verify(googleAuthClient).exchangeCodeForUserInfo(command.code(), DEFAULT_REDIRECT_URI);
+      verify(googleAuthClient).exchangeCodeForUserInfo(command.code(), null);
       verify(userRepository).findByAuthorizationId("google-user-id");
     }
 
@@ -160,11 +159,11 @@ class GoogleAuthenticationTest {
       // Given
       UUID requestId = UUID.randomUUID();
       UUID flowId = UUID.randomUUID();
-      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", DEFAULT_REDIRECT_URI);
+      GoogleAuthCommand command = new GoogleAuthCommand("authorization-code", CODE_VERIFIER);
 
       GoogleUserInfo googleUserInfo = new GoogleUserInfo("google-user-id", "user@example.com", "Jane Doe", "https://example.com/pic.jpg");
 
-      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), DEFAULT_REDIRECT_URI))
+      when(googleAuthClient.exchangeCodeForUserInfo(command.code(), CODE_VERIFIER))
           .thenReturn(Mono.just(googleUserInfo));
 
       when(userRepository.findByAuthorizationId("google-user-id"))

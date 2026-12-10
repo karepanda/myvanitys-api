@@ -15,20 +15,19 @@ class RegisterUserCommandTest {
         @Test
         void shouldCreateCommandSuccessfullyWithAllValidParameters() {
             // Arrange
-            // Arrange
             String provider = "google";
             String code = "auth-code";
-            String redirectUri = "https://example.com/callback";
+            String codeVerifier = "code-verifier";
             Instant registrationDate = Instant.now();
 
             // Act
-            RegisterUserCommand command = new RegisterUserCommand(provider, code, redirectUri, registrationDate);
+            RegisterUserCommand command = new RegisterUserCommand(provider, code, codeVerifier, registrationDate);
 
             // Assert
             assertAll(
                     () -> assertEquals(provider, command.provider()),
                     () -> assertEquals(code, command.code()),
-                    () -> assertEquals(redirectUri, command.redirectUri()),
+                    () -> assertEquals(codeVerifier, command.codeVerifier()),
                     () -> assertEquals(registrationDate, command.registrationDate())
             );
         }
@@ -46,7 +45,7 @@ class RegisterUserCommandTest {
             assertAll(
                     () -> assertEquals(provider, command.provider()),
                     () -> assertEquals(code, command.code()),
-                    () -> assertNull(command.redirectUri()),
+                    () -> assertNull(command.codeVerifier()),
                     () -> assertNull(command.registrationDate())
             );
         }
