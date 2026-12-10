@@ -3,7 +3,9 @@ package com.myvanitys.api.auth.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -85,18 +88,59 @@ class OAuthTransactionServiceTest {
     }
 
     @Test
-    void when_registerMode_then_preservesRegisterMode() {
+    void when_registerMode_then_preservesRegisterModeInSavedTransaction() {
       // Given
       OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
           BROWSER_BINDING, OAuthTransactionMode.REGISTER, Duration.ofMinutes(5));
-      OAuthTransaction stored = transaction(command.mode(), Instant.now(), Instant.now().plus(5, ChronoUnit.MINUTES));
-      when(repository.save(any())).thenReturn(Mono.just(stored));
+      when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
 
       // When
-      OAuthTransactionResult result = target.createTransaction(command).block();
+      target.createTransaction(command).block();
 
       // Then
-      assertThat(result.mode()).isEqualTo(OAuthTransactionMode.REGISTER);
+      ArgumentCaptor<OAuthTransaction> captor = ArgumentCaptor.forClass(OAuthTransaction.class);
+      verify(repository).save(captor.capture());
+      assertThat(captor.getValue().getMode()).isEqualTo(OAuthTransactionMode.REGISTER);
+    }
+
+    @Test
+    void when_initiate_then_expiresAtEqualsCreatedAtPlusTtl() {
+      // Given
+      Duration ttl = Duration.ofMinutes(5);
+      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+          BROWSER_BINDING, OAuthTransactionMode.LOGIN, ttl);
+      when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
+
+      // When
+      target.createTransaction(command).block();
+
+      // Then
+      ArgumentCaptor<OAuthTransaction> captor = ArgumentCaptor.forClass(OAuthTransaction.class);
+      verify(repository).save(captor.capture());
+      OAuthTransaction stored = captor.getValue();
+      assertThat(stored.getExpiresAt()).isEqualTo(stored.getCreatedAt().plus(ttl));
+    }
+
+    @Test
+    void when_createTransactionTwice_then_stateAndCiphertextDiffer() {
+      // Given
+      OAuthTransactionCommand command = OAuthTransactionCommand.initiate(
+          BROWSER_BINDING, OAuthTransactionMode.LOGIN, Duration.ofMinutes(5));
+      when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
+
+      // When
+      OAuthTransactionResult first = target.createTransaction(command).block();
+      OAuthTransactionResult second = target.createTransaction(command).block();
+
+      // Then
+      ArgumentCaptor<OAuthTransaction> captor = ArgumentCaptor.forClass(OAuthTransaction.class);
+      verify(repository, times(2)).save(captor.capture());
+      OAuthTransaction firstStored = captor.getAllValues().get(0);
+      OAuthTransaction secondStored = captor.getAllValues().get(1);
+
+      assertThat(first.state()).isNotEqualTo(second.state());
+      assertThat(firstStored.getPkceVerifierEncrypted())
+          .isNotEqualTo(secondStored.getPkceVerifierEncrypted());
     }
   }
 
@@ -227,20 +271,62 @@ class OAuthTransactionServiceTest {
 
       verify(repository, never()).consume(any(), any());
     }
+
+    @Test
+    void when_nowEqualsExpiresAt_then_notExpiredAndConsumeProceeds() {
+      // Given - the transaction expires exactly at the instant the service evaluates
+      Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
+      String state = "boundary-equal-state";
+      OAuthTransaction transaction = storedTransaction(
+          state, "boundary-verifier", OAuthTransactionMode.LOGIN,
+          fixedNow.minusSeconds(300), fixedNow, null);
+
+      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.consume(eq(transaction.getTransactionId()), any(Instant.class))).thenReturn(Mono.just(true));
+
+      // When / Then
+      try (MockedStatic<Instant> mocked = mockInstantNow(fixedNow)) {
+        ConsumedOAuthTransaction consumed = target.consumeTransaction(callbackCommand(state)).block();
+
+        assertThat(consumed).isNotNull();
+        assertThat(consumed.codeVerifier()).isEqualTo("boundary-verifier");
+      }
+
+      verify(repository).consume(eq(transaction.getTransactionId()), eq(fixedNow));
+    }
+
+    @Test
+    void when_nowIsOneMillisecondAfterExpiry_then_expired() {
+      // Given - the transaction expired one millisecond before the evaluated instant
+      Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
+      Instant expiresAt = fixedNow.minusMillis(1);
+      String state = "boundary-past-state";
+      OAuthTransaction transaction = storedTransaction(
+          state, "past-verifier", OAuthTransactionMode.LOGIN,
+          expiresAt.minusSeconds(300), expiresAt, null);
+
+      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+
+      // When / Then
+      try (MockedStatic<Instant> mocked = mockInstantNow(fixedNow)) {
+        StepVerifier.create(target.consumeTransaction(callbackCommand(state)))
+            .expectErrorMatches(e -> e instanceof OAuthTransactionException
+                && e.getMessage().contains("expired"))
+            .verify();
+      }
+
+      verify(repository, never()).consume(any(), any());
+    }
   }
 
-  private static OAuthTransaction transaction(
-      OAuthTransactionMode mode, Instant createdAt, Instant expiresAt) {
-    return new OAuthTransaction(
-        UUID.randomUUID(),
-        hash((byte) 3),
-        hash((byte) 4),
-        new byte[]{1},
-        mode,
-        createdAt,
-        expiresAt,
-        null
-    );
+  private static MockedStatic<Instant> mockInstantNow(Instant fixedNow) {
+    return mockStatic(Instant.class, invocation -> {
+      if ("now".equals(invocation.getMethod().getName())
+          && invocation.getArguments().length == 0) {
+        return fixedNow;
+      }
+      return invocation.callRealMethod();
+    });
   }
 
   private static byte[] hash(byte discriminator) {

@@ -2,10 +2,12 @@ package com.myvanitys.api.auth.infrastructure.adapter.secondary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.infrastructure.persistence.repository.JpaOAuthTransactionRepository;
+import com.myvanitys.api.auth.infrastructure.security.OAuthTransactionCrypto;
 import com.myvanitys.api.common.AbstractIntegrationTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
@@ -49,6 +52,9 @@ import reactor.test.StepVerifier;
 class OAuthTransactionRepositoryAdapterIT extends AbstractIntegrationTest {
 
   private static final SecureRandom RANDOM = new SecureRandom();
+  private static final String BASE64_KEY = Base64.getEncoder().encodeToString(new byte[32]);
+
+  private final OAuthTransactionCrypto encryptor = new OAuthTransactionCrypto(BASE64_KEY);
 
   @Autowired
   private OAuthTransactionRepositoryAdapter adapter;
@@ -65,29 +71,43 @@ class OAuthTransactionRepositoryAdapterIT extends AbstractIntegrationTest {
   class SaveAndFind {
 
     @Test
-    void when_saved_then_findByStateHashReturnsEqualBytesAndMode() {
-      // Given
+    void when_saved_then_findByStateHashRoundTripsEveryField() {
+      // Given - a real ciphertext produced by the real encryptor
+      String verifier = "round-trip-verifier";
+      byte[] ciphertext = encryptor.encrypt(verifier).getBytes(StandardCharsets.UTF_8);
       byte[] stateHash = randomHash();
-      Instant now = Instant.now();
+      byte[] browserBindingHash = randomHash();
+      Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+      Instant expiresAt = createdAt.plusSeconds(300);
       OAuthTransaction transaction = new OAuthTransaction(
           UUID.randomUUID(),
           stateHash,
-          randomHash(),
-          new byte[]{1, 2, 3},
+          browserBindingHash,
+          ciphertext,
           OAuthTransactionMode.REGISTER,
-          now,
-          now.plus(5, ChronoUnit.MINUTES),
+          createdAt,
+          expiresAt,
           null);
 
       // When
-      UUID transactionId = saveThroughAdapter(transaction).getTransactionId();
+      saveThroughAdapter(transaction);
       Optional<OAuthTransaction> found = adapter.findByStateHash(stateHash).block();
 
-      // Then
+      // Then - every column round-trips, and the reloaded ciphertext decrypts back to the verifier
       assertThat(found).isPresent();
-      assertThat(found.get().getTransactionId()).isEqualTo(transactionId);
-      assertThat(found.get().getStateHash()).isEqualTo(stateHash);
-      assertThat(found.get().getMode()).isEqualTo(OAuthTransactionMode.REGISTER);
+      OAuthTransaction reloaded = found.get();
+      assertThat(reloaded.getTransactionId()).isEqualTo(transaction.getTransactionId());
+      assertThat(reloaded.getStateHash()).isEqualTo(stateHash);
+      assertThat(reloaded.getBrowserBindingHash()).isEqualTo(browserBindingHash);
+      assertThat(reloaded.getPkceVerifierEncrypted()).isEqualTo(ciphertext);
+      assertThat(reloaded.getMode()).isEqualTo(OAuthTransactionMode.REGISTER);
+      assertThat(reloaded.getCreatedAt().truncatedTo(ChronoUnit.MICROS)).isEqualTo(createdAt);
+      assertThat(reloaded.getExpiresAt().truncatedTo(ChronoUnit.MICROS)).isEqualTo(expiresAt);
+      assertThat(reloaded.getConsumedAt()).isNull();
+
+      String decrypted = encryptor.decrypt(
+          new String(reloaded.getPkceVerifierEncrypted(), StandardCharsets.UTF_8));
+      assertThat(decrypted).isEqualTo(verifier);
     }
   }
 
@@ -170,6 +190,34 @@ class OAuthTransactionRepositoryAdapterIT extends AbstractIntegrationTest {
       Boolean consumed = adapter.consume(transactionId, Instant.now()).block();
 
       // Then - false, and no CHECK-constraint violation propagated
+      assertThat(consumed).isFalse();
+    }
+
+    @Test
+    void when_nowEqualsExpiresAt_then_consumeReturnsTrue() {
+      // Given - expires_at is exactly the instant passed to the guarded UPDATE
+      Instant expiresAt = Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(60);
+      UUID transactionId = saveThroughAdapter(
+          newTransaction(expiresAt.minusSeconds(300), expiresAt)).getTransactionId();
+
+      // When
+      Boolean consumed = adapter.consume(transactionId, expiresAt).block();
+
+      // Then - the inclusive "expires_at >= now" boundary still allows the consume
+      assertThat(consumed).isTrue();
+    }
+
+    @Test
+    void when_nowIsOneMicrosecondAfterExpiresAt_then_consumeReturnsFalse() {
+      // Given - one microsecond past expiry (the finest PostgreSQL TIMESTAMPTZ resolution)
+      Instant expiresAt = Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(60);
+      UUID transactionId = saveThroughAdapter(
+          newTransaction(expiresAt.minusSeconds(300), expiresAt)).getTransactionId();
+
+      // When
+      Boolean consumed = adapter.consume(transactionId, expiresAt.plus(1, ChronoUnit.MICROS)).block();
+
+      // Then
       assertThat(consumed).isFalse();
     }
   }
