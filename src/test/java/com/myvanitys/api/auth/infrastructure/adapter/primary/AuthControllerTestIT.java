@@ -1,12 +1,17 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
+import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
+import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
 import com.myvanitys.api.common.AbstractIntegrationTest;
@@ -25,12 +30,15 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +76,18 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
     public CreateUserMapper createUserMapper() {
       return mock(CreateUserMapper.class);
     }
+
+    @Bean
+    @Primary
+    public OAuthTransactionUseCase oAuthTransactionUseCase() {
+      return mock(OAuthTransactionUseCase.class);
+    }
+
+    @Bean
+    @Primary
+    public GoogleAuthClient googleAuthClient() {
+      return mock(GoogleAuthClient.class);
+    }
   }
 
   @Autowired
@@ -81,6 +101,28 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
 
   @Autowired
   private CreateUserMapper createUserMapper;
+
+  @Autowired
+  private OAuthTransactionUseCase oAuthTransactionUseCase;
+
+  @Autowired
+  private GoogleAuthClient googleAuthClient;
+
+  @Test
+  void shouldStartOAuthWithoutAuthenticationAndRedirectToProvider() throws Exception {
+    URI authorizationUri = URI.create("https://accounts.google.com/o/oauth2/v2/auth?state=state");
+    OAuthTransactionResult transaction = new OAuthTransactionResult(
+        UUID.randomUUID(), "state", "challenge", OAuthTransactionMode.LOGIN);
+    when(oAuthTransactionUseCase.createTransaction(any(InitiateOAuthTransactionCommand.class)))
+        .thenReturn(Mono.just(transaction));
+    when(googleAuthClient.buildAuthorizationUri("state", "challenge"))
+        .thenReturn(authorizationUri);
+
+    mockMvc.perform(get("/api/v1/auth/oauth/start").param("mode", "login"))
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location", authorizationUri.toString()))
+        .andExpect(header().exists("Set-Cookie"));
+  }
 
   @Test
   void shouldAuthenticateWithGoogle() throws Exception {
@@ -119,7 +161,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Request-ID", requestId.toString())
             .header("X-Flow-ID", flowId.toString())
-            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state-0123456789abcdef\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(token))
         .andExpect(jsonPath("$.userId").value(userId.toString()))
@@ -151,7 +193,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
     // Then
     mockMvc.perform(post("/api/v1/auth/google")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state-0123456789abcdef\"}"))
         .andExpect(status().isBadRequest());
   }
 
@@ -175,7 +217,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Request-ID", requestId.toString())
             .header("X-Flow-ID", flowId.toString())
-            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state\"}"))
+            .content("{\"code\":\"" + authCode + "\",\"state\":\"test-state-0123456789abcdef\"}"))
         .andExpect(status().isInternalServerError());
   }
 
@@ -194,7 +236,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
         CreateUserRequest createUserRequest = new CreateUserRequest()
                 .authProvider(CreateUserRequest.AuthProviderEnum.GOOGLE)
                 .authCode(authCode)
-                .state("test-state");
+                .state("test-state-0123456789abcdef");
 
       // Creation of objects required for the test
       EntityId entityId = new EntityId(userId);
@@ -215,7 +257,7 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
                       .header("X-Request-ID", requestId.toString())
                       .header("X-Flow-ID", flowId.toString())
                       .content("{\"authProvider\":\"GOOGLE\",\"authCode\":\"" + authCode
-                          + "\",\"state\":\"test-state\"}"))
+                          + "\",\"state\":\"test-state-0123456789abcdef\"}"))
               .andExpect(status().isInternalServerError());
 
     }

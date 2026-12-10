@@ -71,6 +71,19 @@ class JwtAuthenticationFilterTest {
   }
 
   @Test
+  void shouldSkipOAuthStartEndpoint() throws Exception {
+    MockHttpServletRequest request = request("GET", "/api/v1/auth/oauth/start");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    MockFilterChain chain = new MockFilterChain();
+
+    filter.doFilter(request, response, chain);
+
+    assertEquals(200, response.getStatus());
+    verify(tokenService, never()).extractUserId(anyString());
+    assertNotNull(chain.getRequest());
+  }
+
+  @Test
   void shouldSkipActuatorHealthEndpoint() throws Exception {
     MockHttpServletRequest request = request("GET", "/actuator/health");
     MockHttpServletResponse response = new MockHttpServletResponse();

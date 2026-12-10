@@ -1,20 +1,33 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
+import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
+import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
 import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
+import com.myvanitys.api.auth.infrastructure.config.OAuthTransactionProperties;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
+import java.time.Duration;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,12 +44,19 @@ class AuthControllerTest {
   private static final UUID REQUEST_ID = UUID.fromString("11111111-0000-0000-0000-000000000001");
   private static final UUID FLOW_ID = UUID.fromString("11111111-0000-0000-0000-000000000002");
   private static final String AUTH_CODE = "4/0AbCd_ExAmPlE-CoD3";
+  private static final Duration TTL = Duration.ofMinutes(7);
+  private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+  private static final URI AUTHORIZATION_URI = URI.create(
+      "https://accounts.google.com/o/oauth2/v2/auth?state=state&code_challenge=challenge");
 
   private GoogleAuthenticationUseCase googleAuthenticationUseCase;
   private AuthenticationMapper authenticationMapper;
   private CreateUserMapper createUserMapper;
   private RegisterUserUseCase registerUserUseCase;
-  private JwtProperties jwtProperties;
+  private OAuthTransactionUseCase oAuthTransactionUseCase;
+  private GoogleAuthClient googleAuthClient;
+  private OAuthBrowserBindingCookie browserBindingCookie;
+  private OAuthTransactionProperties oAuthTransactionProperties;
   private AuthController controller;
 
   @BeforeEach
@@ -45,13 +65,66 @@ class AuthControllerTest {
     authenticationMapper = mock(AuthenticationMapper.class);
     createUserMapper = mock(CreateUserMapper.class);
     registerUserUseCase = mock(RegisterUserUseCase.class);
-    jwtProperties = new JwtProperties();
+    oAuthTransactionUseCase = mock(OAuthTransactionUseCase.class);
+    googleAuthClient = mock(GoogleAuthClient.class);
+    browserBindingCookie = mock(OAuthBrowserBindingCookie.class);
+    oAuthTransactionProperties = new OAuthTransactionProperties();
+    oAuthTransactionProperties.setTtl(TTL);
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
         createUserMapper,
         registerUserUseCase,
-        jwtProperties);
+        new JwtProperties(),
+        oAuthTransactionUseCase,
+        googleAuthClient,
+        browserBindingCookie,
+        oAuthTransactionProperties);
+  }
+
+  @Test
+  void startOAuth_whenLogin_thenCreatesTransactionAndRedirectsWithCookie() {
+    ResponseCookie cookie = givenIssuedCookie();
+    OAuthTransactionResult transaction = givenTransaction(OAuthTransactionMode.LOGIN);
+    when(googleAuthClient.buildAuthorizationUri(transaction.state(), transaction.codeChallenge()))
+        .thenReturn(AUTHORIZATION_URI);
+
+    ResponseEntity<Void> response = controller.startOAuth("login");
+
+    assertEquals(HttpStatus.FOUND, response.getStatusCode());
+    assertEquals(AUTHORIZATION_URI, response.getHeaders().getLocation());
+    assertEquals(cookie.toString(), response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
+
+    ArgumentCaptor<InitiateOAuthTransactionCommand> captor =
+        ArgumentCaptor.forClass(InitiateOAuthTransactionCommand.class);
+    verify(oAuthTransactionUseCase).createTransaction(captor.capture());
+    assertArrayEquals(BROWSER_BINDING_HASH, captor.getValue().browserBindingHash());
+    assertEquals(OAuthTransactionMode.LOGIN, captor.getValue().mode());
+    assertEquals(TTL, captor.getValue().ttl());
+  }
+
+  @Test
+  void startOAuth_whenRegister_thenUsesRegisterMode() {
+    givenIssuedCookie();
+    OAuthTransactionResult transaction = givenTransaction(OAuthTransactionMode.REGISTER);
+    when(googleAuthClient.buildAuthorizationUri(transaction.state(), transaction.codeChallenge()))
+        .thenReturn(AUTHORIZATION_URI);
+
+    ResponseEntity<Void> response = controller.startOAuth("register");
+
+    assertEquals(HttpStatus.FOUND, response.getStatusCode());
+    ArgumentCaptor<InitiateOAuthTransactionCommand> captor =
+        ArgumentCaptor.forClass(InitiateOAuthTransactionCommand.class);
+    verify(oAuthTransactionUseCase).createTransaction(captor.capture());
+    assertEquals(OAuthTransactionMode.REGISTER, captor.getValue().mode());
+  }
+
+  @Test
+  void startOAuth_whenModeIsUnsupported_thenReturnsBadRequest() {
+    ResponseEntity<Void> response = controller.startOAuth("unsupported");
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    verifyNoInteractions(browserBindingCookie, oAuthTransactionUseCase, googleAuthClient);
   }
 
   @Test
@@ -88,5 +161,24 @@ class AuthControllerTest {
     // And - the success path is not taken and Google authentication is untouched
     verify(createUserMapper, never()).toResponse(any());
     verifyNoInteractions(googleAuthenticationUseCase, authenticationMapper);
+  }
+
+  private ResponseCookie givenIssuedCookie() {
+    ResponseCookie cookie = ResponseCookie.from(OAuthBrowserBindingCookie.COOKIE_NAME, "cookie-value")
+        .httpOnly(true)
+        .secure(true)
+        .path("/")
+        .maxAge(TTL)
+        .build();
+    when(browserBindingCookie.issue())
+        .thenReturn(new OAuthBrowserBindingCookie.IssuedCookie(cookie, BROWSER_BINDING_HASH));
+    return cookie;
+  }
+
+  private OAuthTransactionResult givenTransaction(OAuthTransactionMode mode) {
+    OAuthTransactionResult transaction = new OAuthTransactionResult(
+        UUID.randomUUID(), "state", "challenge", mode);
+    when(oAuthTransactionUseCase.createTransaction(any())).thenReturn(Mono.just(transaction));
+    return transaction;
   }
 }

@@ -1,15 +1,22 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
+import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
+import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.UserSession;
+import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
 import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
+import com.myvanitys.api.auth.infrastructure.config.OAuthTransactionProperties;
 import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
@@ -18,10 +25,13 @@ import com.myvanitys.api.rest.v1.AuthenticationApiDelegate;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.util.Locale;
 import java.util.UUID;
 
 @Component
@@ -38,6 +48,44 @@ public class AuthController implements AuthenticationApiDelegate {
   private final RegisterUserUseCase registerUserUseCase;
 
   private final JwtProperties jwtProperties;
+
+  private final OAuthTransactionUseCase oAuthTransactionUseCase;
+
+  private final GoogleAuthClient googleAuthClient;
+
+  private final OAuthBrowserBindingCookie browserBindingCookie;
+
+  private final OAuthTransactionProperties oAuthTransactionProperties;
+
+  @Override
+  public ResponseEntity<Void> startOAuth(String mode) {
+    OAuthTransactionMode transactionMode;
+    try {
+      transactionMode = resolveMode(mode);
+    } catch (IllegalArgumentException e) {
+      return ResponseEntity.badRequest().build();
+    }
+
+    OAuthBrowserBindingCookie.IssuedCookie issuedCookie = browserBindingCookie.issue();
+    InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
+        issuedCookie.browserBindingHash(),
+        transactionMode,
+        oAuthTransactionProperties.getTtl());
+
+    OAuthTransactionResult transaction = oAuthTransactionUseCase.createTransaction(command).block();
+    if (transaction == null) {
+      throw new OAuthTransactionException("Failed to create OAuth transaction");
+    }
+
+    URI authorizationUri = googleAuthClient.buildAuthorizationUri(
+        transaction.state(),
+        transaction.codeChallenge());
+
+    return ResponseEntity.status(HttpStatus.FOUND)
+        .location(authorizationUri)
+        .header(HttpHeaders.SET_COOKIE, issuedCookie.cookie().toString())
+        .build();
+  }
 
   @Override
   public ResponseEntity<AuthResponse> authenticateWithGoogle(
@@ -77,6 +125,17 @@ public class AuthController implements AuthenticationApiDelegate {
     UserCreatedResponse response = createUserMapper.toResponse(result.session().user());
     return ResponseEntity.ok(response);
 
+  }
+
+  private static OAuthTransactionMode resolveMode(String mode) {
+    if (mode == null) {
+      throw new IllegalArgumentException("OAuth mode is required");
+    }
+    return switch (mode.toLowerCase(Locale.ROOT)) {
+      case "login" -> OAuthTransactionMode.LOGIN;
+      case "register" -> OAuthTransactionMode.REGISTER;
+      default -> throw new IllegalArgumentException("Unsupported OAuth mode: " + mode);
+    };
   }
 
 }

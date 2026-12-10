@@ -77,7 +77,8 @@ class FilterChainOrderingIT extends AbstractIntegrationTest {
   void googleAuthenticationWithInvalidCodeReturnsDomainErrorInsteadOfScopeFailure() throws Exception {
     HttpRequest request = baseRequest(API_PATH + "/auth/google")
         .header(HttpHeaders.CONTENT_TYPE, "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"invalid-authorization-code\"}"))
+        .POST(HttpRequest.BodyPublishers.ofString(
+            "{\"code\":\"invalid-authorization-code\",\"state\":\"integration-test-state-0123456789\"}"))
         .build();
 
     HttpResponse<String> response = send(request);
