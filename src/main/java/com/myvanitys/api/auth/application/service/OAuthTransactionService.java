@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -78,45 +79,55 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     Instant now = Instant.now();
 
     return repository.findByStateHash(sha256(command.state()))
-        .flatMap(optional -> {
-          if (optional.isEmpty()) {
-            log.warn("OAuth transaction not found for state");
-            return Mono.error(new OAuthTransactionException("Invalid or expired OAuth state"));
-          }
-          OAuthTransaction transaction = optional.get();
-          if (transaction.isConsumed()) {
-            log.warn("OAuth transaction already consumed. transactionId={}", LogSanitizer.maskId());
-            return Mono.error(new OAuthTransactionException("OAuth transaction already consumed"));
-          }
-          if (transaction.isExpired(now)) {
-            log.warn("OAuth transaction expired. transactionId={}", LogSanitizer.maskId());
-            return Mono.error(new OAuthTransactionException("OAuth transaction expired"));
-          }
-          if (!MessageDigest.isEqual(transaction.getBrowserBindingHash(), command.browserBindingHash())) {
-            log.warn("OAuth transaction browser binding mismatch. transactionId={}", LogSanitizer.maskId());
-            return Mono.error(new OAuthTransactionException("OAuth transaction browser binding mismatch"));
-          }
-          return repository.consume(transaction.getTransactionId(), now)
-              .flatMap(consumed -> {
-                if (!consumed) {
-                  log.warn("OAuth transaction expired or already consumed. transactionId={}",
-                      LogSanitizer.maskId());
-                  return Mono.error(new OAuthTransactionException("OAuth transaction expired or already consumed"));
-                }
-                String codeVerifier;
-                try {
-                  codeVerifier = crypto.decrypt(transaction.getPkceVerifierEncrypted());
-                } catch (Exception e) {
-                  log.error("Error decrypting PKCE verifier. type={}", e.getClass().getName());
-                  return Mono.error(new OAuthTransactionException("Invalid OAuth transaction verifier"));
-                }
-                return Mono.just(new ConsumedOAuthTransaction(
-                    transaction.getTransactionId(),
-                    transaction.getMode(),
-                    codeVerifier
-                ));
-              });
-        });
+        .map(optional -> requireValidTransaction(optional, command, now))
+        .flatMap(transaction -> repository.consume(transaction.getTransactionId(), now)
+            .map(consumed -> requireConsumed(consumed, transaction)))
+        .map(this::buildConsumedTransaction);
+  }
+
+  private OAuthTransaction requireValidTransaction(
+      Optional<OAuthTransaction> optional, CallbackOAuthTransactionCommand command, Instant now) {
+    if (optional.isEmpty()) {
+      log.warn("OAuth transaction not found for state");
+      throw new OAuthTransactionException("Invalid or expired OAuth state");
+    }
+    OAuthTransaction transaction = optional.get();
+    if (transaction.isConsumed()) {
+      log.warn("OAuth transaction already consumed. transactionId={}", LogSanitizer.maskId());
+      throw new OAuthTransactionException("OAuth transaction already consumed");
+    }
+    if (transaction.isExpired(now)) {
+      log.warn("OAuth transaction expired. transactionId={}", LogSanitizer.maskId());
+      throw new OAuthTransactionException("OAuth transaction expired");
+    }
+    if (!MessageDigest.isEqual(transaction.getBrowserBindingHash(), command.browserBindingHash())) {
+      log.warn("OAuth transaction browser binding mismatch. transactionId={}", LogSanitizer.maskId());
+      throw new OAuthTransactionException("OAuth transaction browser binding mismatch");
+    }
+    return transaction;
+  }
+
+  private OAuthTransaction requireConsumed(boolean consumed, OAuthTransaction transaction) {
+    if (!consumed) {
+      log.warn("OAuth transaction expired or already consumed. transactionId={}", LogSanitizer.maskId());
+      throw new OAuthTransactionException("OAuth transaction expired or already consumed");
+    }
+    return transaction;
+  }
+
+  private ConsumedOAuthTransaction buildConsumedTransaction(OAuthTransaction transaction) {
+    String codeVerifier;
+    try {
+      codeVerifier = crypto.decrypt(transaction.getPkceVerifierEncrypted());
+    } catch (Exception e) {
+      log.error("Error decrypting PKCE verifier. type={}", e.getClass().getName());
+      throw new OAuthTransactionException("Invalid OAuth transaction verifier");
+    }
+    return new ConsumedOAuthTransaction(
+        transaction.getTransactionId(),
+        transaction.getMode(),
+        codeVerifier
+    );
   }
 
   private String generateState() {
