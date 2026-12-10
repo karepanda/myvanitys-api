@@ -11,7 +11,10 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "jwt")
 public class JwtProperties {
 
+  public static final long DEFAULT_EXPIRATION_SECONDS = 3600;
+
   private String secret;
 
-  private long expiration = 86400000;
+  /** Access token lifetime in seconds. */
+  private long expiration = DEFAULT_EXPIRATION_SECONDS;
 }

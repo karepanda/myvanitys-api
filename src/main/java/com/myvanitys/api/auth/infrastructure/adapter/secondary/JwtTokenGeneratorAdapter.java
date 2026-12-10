@@ -4,6 +4,7 @@ import com.myvanitys.api.auth.domain.exception.TokenException;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.port.secondary.TokenGenerator;
+import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
 import com.myvanitys.api.auth.infrastructure.security.JwtClaimsAdapter;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -33,7 +34,7 @@ public class JwtTokenGeneratorAdapter implements TokenGenerator {
 
   public JwtTokenGeneratorAdapter(
       @Value("${jwt.secret}") String secret,
-      @Value("${jwt.expiration:3600}") long expirationInSeconds,
+      @Value("${jwt.expiration:" + JwtProperties.DEFAULT_EXPIRATION_SECONDS + "}") long expirationInSeconds,
       @Value("${jwt.issuer:myvanitys}") String issuer) {
     this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     this.expirationInSeconds = expirationInSeconds;

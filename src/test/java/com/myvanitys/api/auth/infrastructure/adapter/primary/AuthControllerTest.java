@@ -24,6 +24,8 @@ import com.myvanitys.api.model.v1.GoogleAuthRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -65,6 +67,7 @@ class AuthControllerTest {
   private GoogleAuthClient googleAuthClient;
   private OAuthBrowserBindingCookie browserBindingCookie;
   private OAuthTransactionProperties oAuthTransactionProperties;
+  private JwtProperties jwtProperties;
   private AuthController controller;
 
   @BeforeEach
@@ -78,12 +81,13 @@ class AuthControllerTest {
     browserBindingCookie = mock(OAuthBrowserBindingCookie.class);
     oAuthTransactionProperties = new OAuthTransactionProperties();
     oAuthTransactionProperties.setTtl(TTL);
+    jwtProperties = new JwtProperties();
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
         createUserMapper,
         registerUserUseCase,
-        new JwtProperties(),
+        jwtProperties,
         oAuthTransactionUseCase,
         googleAuthClient,
         browserBindingCookie,
@@ -135,9 +139,14 @@ class AuthControllerTest {
     verifyNoInteractions(browserBindingCookie, oAuthTransactionUseCase, googleAuthClient);
   }
 
-  @Test
-  void authenticateWithGoogle_whenSuccess_thenClearsBrowserBindingCookie() {
+  @ParameterizedTest
+  @CsvSource({", 3600", "1800, 1800"})
+  void authenticateWithGoogle_whenSuccess_thenReturnsExpirationInSecondsAndClearsCookie(
+      Long configuredExpiration, int expectedSeconds) {
     // Given
+    if (configuredExpiration != null) {
+      jwtProperties.setExpiration(configuredExpiration);
+    }
     GoogleAuthRequest request = new GoogleAuthRequest()
         .code(AUTH_CODE)
         .state("test-state-0123456789abcdef");
@@ -147,7 +156,7 @@ class AuthControllerTest {
     UserSession session = new UserSession("jwt-token", user);
     AuthResponse body = new AuthResponse()
         .token("jwt-token")
-        .expiresIn(3600)
+        .expiresIn(expectedSeconds)
         .userId(user.getId().getValue())
         .email("user@example.com")
         .name("Test User");
@@ -157,7 +166,7 @@ class AuthControllerTest {
     when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
     when(googleAuthenticationUseCase.authenticateWithGoogle(command, REQUEST_ID, FLOW_ID))
         .thenReturn(Mono.just(session));
-    when(authenticationMapper.toResponse(any(UserSession.class), any(Integer.class))).thenReturn(body);
+    when(authenticationMapper.toResponse(session, expectedSeconds)).thenReturn(body);
 
     // When
     ResponseEntity<AuthResponse> response = controller.authenticateWithGoogle(
