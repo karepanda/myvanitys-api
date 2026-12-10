@@ -11,12 +11,12 @@ import org.mapstruct.NullValueCheckStrategy;
 @Mapper(componentModel = "spring", nullValueCheckStrategy = NullValueCheckStrategy.ALWAYS)
 public interface AuthenticationMapper {
 
-  default GoogleAuthCommand toCommand(GoogleAuthRequest request) {
+  default GoogleAuthCommand toCommand(GoogleAuthRequest request, byte[] browserBindingHash) {
     if (request == null || request.getCode() == null) {
       return null;
     }
-    
-    return GoogleAuthCommand.of(request.getCode());
+
+    return GoogleAuthCommand.of(request.getCode(), request.getState(), browserBindingHash);
   }
 
   @Mapping(source = "session.token", target = "token")

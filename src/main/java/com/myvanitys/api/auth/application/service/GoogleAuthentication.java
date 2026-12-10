@@ -1,8 +1,12 @@
 package com.myvanitys.api.auth.application.service;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserNotFoundException;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
@@ -21,7 +25,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GoogleAuthentication implements GoogleAuthenticationUseCase {
 
+  private static final String INVALID_TRANSACTION_MESSAGE = "OAuth transaction is invalid";
+
   private final GoogleAuthClient googleAuthClient;
+
+  private final OAuthTransactionUseCase oAuthTransactionUseCase;
 
   private final UserRepository userRepository;
 
@@ -31,7 +39,16 @@ public class GoogleAuthentication implements GoogleAuthenticationUseCase {
   public Mono<UserSession> authenticateWithGoogle(GoogleAuthCommand command, UUID requestId, UUID flowId) {
     log.info("Processing Google authentication. RequestID: {}, FlowID: {}", requestId, flowId);
 
-    return googleAuthClient.exchangeCodeForUserInfo(command.code(), command.codeVerifier())
+    CallbackOAuthTransactionCommand callback = new CallbackOAuthTransactionCommand(
+        command.state(), command.browserBindingHash());
+
+    return oAuthTransactionUseCase.consumeTransaction(callback)
+        .flatMap(consumed -> {
+          if (consumed.mode() != OAuthTransactionMode.LOGIN) {
+            return Mono.error(new OAuthTransactionException(INVALID_TRANSACTION_MESSAGE));
+          }
+          return googleAuthClient.exchangeCodeForUserInfo(command.code(), consumed.codeVerifier());
+        })
         .flatMap(googleUserInfo -> {
           log.info("Retrieved user info from Google. User ID: {}, Email: {}",
               LogSanitizer.maskId(), LogSanitizer.maskEmail(googleUserInfo.email()));

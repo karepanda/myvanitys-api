@@ -14,12 +14,15 @@ import org.mapstruct.factory.Mappers;
 import java.util.UUID;
 
 class AuthenticationMapperTest {
+
+    private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+
     private final AuthenticationMapper mapper = Mappers.getMapper(AuthenticationMapper.class);
 
     @Test
     void toCommand_whenRequestIsNull_shouldReturnNull() {
         // When
-        GoogleAuthCommand result = mapper.toCommand(null);
+        GoogleAuthCommand result = mapper.toCommand(null, BROWSER_BINDING_HASH);
 
         // Then
         assertThat(result).isNull();
@@ -31,26 +34,29 @@ class AuthenticationMapperTest {
         GoogleAuthRequest request = new GoogleAuthRequest();
 
         // When
-        GoogleAuthCommand result = mapper.toCommand(request);
+        GoogleAuthCommand result = mapper.toCommand(request, BROWSER_BINDING_HASH);
 
         // Then
         assertThat(result).isNull();
     }
 
     @Test
-    void toCommand_whenCodeIsProvided_shouldReturnCommand() {
+    void toCommand_whenCodeIsProvided_shouldCopyStateAndBindingHash() {
         // Given
         String code = "test-code";
+        String state = "test-state";
         GoogleAuthRequest request = new GoogleAuthRequest();
         request.setCode(code);
-        request.setState("test-state");
+        request.setState(state);
 
         // When
-        GoogleAuthCommand result = mapper.toCommand(request);
+        GoogleAuthCommand result = mapper.toCommand(request, BROWSER_BINDING_HASH);
 
         // Then
         assertThat(result).isNotNull();
         assertThat(result.code()).isEqualTo(code);
+        assertThat(result.state()).isEqualTo(state);
+        assertThat(result.browserBindingHash()).isEqualTo(BROWSER_BINDING_HASH);
     }
 
     @Test

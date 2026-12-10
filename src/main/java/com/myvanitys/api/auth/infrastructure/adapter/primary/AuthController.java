@@ -95,7 +95,8 @@ public class AuthController implements AuthenticationApiDelegate {
       URI origin,
       String xRequestedWith) {
 
-    GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest);
+    byte[] browserBindingHash = browserBindingCookie.readBrowserBindingHash();
+    GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest, browserBindingHash);
 
     UserSession session = googleAuthenticationUseCase.authenticateWithGoogle(command, xRequestID, xFlowID).block();
 
@@ -103,7 +104,9 @@ public class AuthController implements AuthenticationApiDelegate {
         session,
         Math.toIntExact(jwtProperties.getExpiration()));
 
-    return ResponseEntity.ok(response);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString())
+        .body(response);
   }
 
   @Override
@@ -114,7 +117,8 @@ public class AuthController implements AuthenticationApiDelegate {
       URI origin,
       String xRequestedWith) {
 
-    RegisterUserCommand command = createUserMapper.toCommand(createUserRequest);
+    byte[] browserBindingHash = browserBindingCookie.readBrowserBindingHash();
+    RegisterUserCommand command = createUserMapper.toCommand(createUserRequest, browserBindingHash);
 
     UserRegistrationResult result = registerUserUseCase.execute(command, xRequestID, xFlowID).block();
     if (result == null) {
@@ -123,7 +127,9 @@ public class AuthController implements AuthenticationApiDelegate {
     }
 
     UserCreatedResponse response = createUserMapper.toResponse(result.session().user());
-    return ResponseEntity.ok(response);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString())
+        .body(response);
 
   }
 

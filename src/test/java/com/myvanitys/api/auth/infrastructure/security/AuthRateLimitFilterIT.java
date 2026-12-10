@@ -6,6 +6,7 @@ import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.infrastructure.AuthRateLimitCounter;
 import com.myvanitys.api.auth.infrastructure.AuthRateLimitScope;
+import com.myvanitys.api.auth.infrastructure.adapter.primary.OAuthBrowserBindingCookie;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.common.AbstractIntegrationTest;
 import com.myvanitys.api.common.UnauthorizedException;
@@ -48,6 +49,7 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
   private static final UUID USER_ID =
       UUID.fromString("01965972-7033-7950-9cb1-56fe1251e730");
   private static final String VALID_AUTHORIZATION = "Bearer valid-token";
+  private static final String STATE = "test-state-0123456789abcdef";
 
   @Autowired
   private MockMvc mockMvc;
@@ -66,7 +68,7 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
 
   @BeforeEach
   void setUpControllerResponse() {
-    var command = GoogleAuthCommand.of("valid-code");
+    var command = GoogleAuthCommand.of("valid-code", STATE, new byte[32]);
     var userId = UUID.fromString("01965972-7033-7950-9cb1-56fe1251e730");
     var user = new User(new EntityId(userId), "google-user", "user@example.com", "User");
     var session = new UserSession("token", user);
@@ -76,7 +78,7 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
         .userId(userId)
         .email("user@example.com")
         .name("User");
-    when(authenticationMapper.toCommand(any())).thenReturn(command);
+    when(authenticationMapper.toCommand(any(), any())).thenReturn(command);
     when(googleAuthenticationUseCase.authenticateWithGoogle(
         eq(command), eq(REQUEST_ID), eq(FLOW_ID))).thenReturn(Mono.just(session));
     when(authenticationMapper.toResponse(eq(session), any(Integer.class))).thenReturn(response);
@@ -171,6 +173,7 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .header("X-Request-ID", REQUEST_ID.toString())
         .header("X-Flow-ID", FLOW_ID.toString())
-        .content("{\"code\":\"valid-code\",\"state\":\"test-state\"}");
+        .header(HttpHeaders.COOKIE, OAuthBrowserBindingCookie.COOKIE_NAME + "=cookie-value")
+        .content("{\"code\":\"valid-code\",\"state\":\"" + STATE + "\"}");
   }
 }

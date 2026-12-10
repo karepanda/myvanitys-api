@@ -9,14 +9,16 @@ import org.mapstruct.Mapping;
 
 @Mapper(componentModel = "spring", nullValueCheckStrategy = org.mapstruct.NullValueCheckStrategy.ALWAYS)
 public interface CreateUserMapper {
-    default RegisterUserCommand toCommand(CreateUserRequest request) {
+    default RegisterUserCommand toCommand(CreateUserRequest request, byte[] browserBindingHash) {
         if(request == null || request.getAuthProvider() == null || request.getAuthCode() == null) {
             return null;
         }
 
         return RegisterUserCommand.of(
-            request.getAuthProvider().toString(), 
-            request.getAuthCode());
+            request.getAuthProvider().toString(),
+            request.getAuthCode(),
+            request.getState(),
+            browserBindingHash);
     }
 
     @Mapping(source = "id.value", target = "userId")

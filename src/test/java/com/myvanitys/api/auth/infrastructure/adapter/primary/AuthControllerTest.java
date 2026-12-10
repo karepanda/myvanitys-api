@@ -3,17 +3,25 @@ package com.myvanitys.api.auth.infrastructure.adapter.primary;
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
 import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
+import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
 import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
+import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
+import com.myvanitys.api.auth.domain.model.User;
+import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
 import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
 import com.myvanitys.api.auth.infrastructure.config.OAuthTransactionProperties;
+import com.myvanitys.api.common.valueobject.EntityId;
+import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
+import com.myvanitys.api.model.v1.GoogleAuthRequest;
+import com.myvanitys.api.model.v1.UserCreatedResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -128,15 +136,81 @@ class AuthControllerTest {
   }
 
   @Test
+  void authenticateWithGoogle_whenSuccess_thenClearsBrowserBindingCookie() {
+    // Given
+    GoogleAuthRequest request = new GoogleAuthRequest()
+        .code(AUTH_CODE)
+        .state("test-state-0123456789abcdef");
+    GoogleAuthCommand command = new GoogleAuthCommand(
+        AUTH_CODE, request.getState(), BROWSER_BINDING_HASH);
+    User user = new User(EntityId.newId(), "google-user-id", "user@example.com", "Test User");
+    UserSession session = new UserSession("jwt-token", user);
+    AuthResponse body = new AuthResponse()
+        .token("jwt-token")
+        .expiresIn(3600)
+        .userId(user.getId().getValue())
+        .email("user@example.com")
+        .name("Test User");
+    ResponseCookie clearCookie = givenClearCookie();
+
+    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
+    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(googleAuthenticationUseCase.authenticateWithGoogle(command, REQUEST_ID, FLOW_ID))
+        .thenReturn(Mono.just(session));
+    when(authenticationMapper.toResponse(any(UserSession.class), any(Integer.class))).thenReturn(body);
+
+    // When
+    ResponseEntity<AuthResponse> response = controller.authenticateWithGoogle(
+        REQUEST_ID, FLOW_ID, request, null, null);
+
+    // Then
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertSame(body, response.getBody());
+    assertEquals(clearCookie.toString(), response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
+  }
+
+  @Test
+  void createUser_whenSuccess_thenClearsBrowserBindingCookie() {
+    // Given
+    CreateUserRequest request = new CreateUserRequest()
+        .authProvider(CreateUserRequest.AuthProviderEnum.GOOGLE)
+        .authCode(AUTH_CODE)
+        .state("test-state-0123456789abcdef");
+    RegisterUserCommand command = RegisterUserCommand.of(
+        "GOOGLE", AUTH_CODE, request.getState(), BROWSER_BINDING_HASH);
+    User user = new User(EntityId.newId(), "google-user-id", "user@example.com", "Test User");
+    UserSession session = new UserSession("jwt-token", user);
+    UserRegistrationResult result = new UserRegistrationResult(session);
+    UserCreatedResponse body = new UserCreatedResponse().userId(user.getId().getValue());
+    ResponseCookie clearCookie = givenClearCookie();
+
+    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.just(result));
+    when(createUserMapper.toResponse(user)).thenReturn(body);
+
+    // When
+    ResponseEntity<UserCreatedResponse> response = controller.createUser(
+        REQUEST_ID, FLOW_ID, request, null, null);
+
+    // Then
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertSame(body, response.getBody());
+    assertEquals(clearCookie.toString(), response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
+  }
+
+  @Test
   void createUser_whenRegistrationResultIsNull_thenThrowsUserRegistrationFailedException() {
     // Given
     CreateUserRequest request = new CreateUserRequest()
         .authProvider(CreateUserRequest.AuthProviderEnum.GOOGLE)
         .authCode(AUTH_CODE)
         .state("test-state");
-    RegisterUserCommand command = RegisterUserCommand.of("GOOGLE", AUTH_CODE);
+    RegisterUserCommand command = RegisterUserCommand.of(
+        "GOOGLE", AUTH_CODE, request.getState(), BROWSER_BINDING_HASH);
 
-    when(createUserMapper.toCommand(request)).thenReturn(command);
+    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
     // Mono.empty().block() returns null, which reaches the intended null-result branch
     when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.empty());
 
@@ -149,7 +223,7 @@ class AuthControllerTest {
 
     // And - the exact request is mapped to the exact command
     ArgumentCaptor<CreateUserRequest> requestCaptor = ArgumentCaptor.forClass(CreateUserRequest.class);
-    verify(createUserMapper).toCommand(requestCaptor.capture());
+    verify(createUserMapper).toCommand(requestCaptor.capture(), eq(BROWSER_BINDING_HASH));
     assertSame(request, requestCaptor.getValue());
 
     // And - the use case receives the exact mapped command, request UUID and flow UUID
@@ -161,6 +235,17 @@ class AuthControllerTest {
     // And - the success path is not taken and Google authentication is untouched
     verify(createUserMapper, never()).toResponse(any());
     verifyNoInteractions(googleAuthenticationUseCase, authenticationMapper);
+  }
+
+  private ResponseCookie givenClearCookie() {
+    ResponseCookie cookie = ResponseCookie.from(OAuthBrowserBindingCookie.COOKIE_NAME, "")
+        .httpOnly(true)
+        .secure(true)
+        .path("/")
+        .maxAge(Duration.ZERO)
+        .build();
+    when(browserBindingCookie.clear()).thenReturn(cookie);
+    return cookie;
   }
 
   private ResponseCookie givenIssuedCookie() {

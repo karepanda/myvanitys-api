@@ -10,8 +10,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.domain.port.secondary.TokenGenerator;
@@ -41,6 +45,9 @@ class AuthenticationLogRedactionTest {
   private GoogleAuthClient googleAuthClient;
 
   @Mock
+  private OAuthTransactionUseCase oAuthTransactionUseCase;
+
+  @Mock
   private TokenGenerator tokenGenerator;
 
   @Mock
@@ -54,7 +61,8 @@ class AuthenticationLogRedactionTest {
 
   @BeforeEach
   void setUp() {
-    googleAuthentication = new GoogleAuthentication(googleAuthClient, userRepository, tokenGenerator);
+    googleAuthentication = new GoogleAuthentication(
+        googleAuthClient, oAuthTransactionUseCase, userRepository, tokenGenerator);
 
     logger = (Logger) LoggerFactory.getLogger(GoogleAuthentication.class);
     logger.setLevel(Level.INFO);
@@ -70,11 +78,15 @@ class AuthenticationLogRedactionTest {
 
   @Test
   void shouldNotLogAuthorizationCodeOrEmail() {
-    GoogleAuthCommand command = GoogleAuthCommand.of(SYNTHETIC_AUTH_CODE, SYNTHETIC_CODE_VERIFIER);
+    GoogleAuthCommand command = GoogleAuthCommand.of(
+        SYNTHETIC_AUTH_CODE, "synthetic-oauth-state", new byte[32]);
     GoogleUserInfo googleUserInfo = new GoogleUserInfo(SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe", "https://example.com/pic.jpg");
 
     User user = new User(new EntityId(UUID.randomUUID()), SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe");
 
+    when(oAuthTransactionUseCase.consumeTransaction(any(CallbackOAuthTransactionCommand.class)))
+        .thenReturn(Mono.just(new ConsumedOAuthTransaction(
+            UUID.randomUUID(), OAuthTransactionMode.LOGIN, SYNTHETIC_CODE_VERIFIER)));
     when(googleAuthClient.exchangeCodeForUserInfo(SYNTHETIC_AUTH_CODE, SYNTHETIC_CODE_VERIFIER))
         .thenReturn(Mono.just(googleUserInfo));
     when(userRepository.findByAuthorizationId(SYNTHETIC_GOOGLE_ID)).thenReturn(Mono.just(user));
