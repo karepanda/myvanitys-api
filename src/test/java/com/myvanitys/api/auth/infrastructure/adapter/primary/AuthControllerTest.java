@@ -3,16 +3,16 @@ package com.myvanitys.api.auth.infrastructure.adapter.primary;
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
 import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
+import com.myvanitys.api.auth.application.port.primary.StartOAuthUseCase;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
-import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
-import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
+import com.myvanitys.api.auth.application.port.primary.command.StartOAuthCommand;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
-import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.CreateUserMapper;
 import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
@@ -22,6 +22,7 @@ import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,10 +32,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.NativeWebRequest;
 import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -55,7 +59,8 @@ class AuthControllerTest {
   private static final UUID FLOW_ID = UUID.fromString("11111111-0000-0000-0000-000000000002");
   private static final String AUTH_CODE = "4/0AbCd_ExAmPlE-CoD3";
   private static final Duration TTL = Duration.ofMinutes(7);
-  private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+  private static final byte[] BROWSER_BINDING_HASH_BYTES = new byte[32];
+  private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(BROWSER_BINDING_HASH_BYTES);
   private static final URI AUTHORIZATION_URI = URI.create(
       "https://accounts.google.com/o/oauth2/v2/auth?state=state&code_challenge=challenge");
 
@@ -64,10 +69,11 @@ class AuthControllerTest {
   private CreateUserMapper createUserMapper;
   private RegisterUserUseCase registerUserUseCase;
   private OAuthTransactionUseCase oAuthTransactionUseCase;
-  private GoogleAuthClient googleAuthClient;
+  private StartOAuthUseCase startOAuthUseCase;
   private OAuthBrowserBindingCookie browserBindingCookie;
   private OAuthTransactionProperties oAuthTransactionProperties;
   private JwtProperties jwtProperties;
+  private NativeWebRequest nativeWebRequest;
   private AuthController controller;
 
   @BeforeEach
@@ -77,11 +83,14 @@ class AuthControllerTest {
     createUserMapper = mock(CreateUserMapper.class);
     registerUserUseCase = mock(RegisterUserUseCase.class);
     oAuthTransactionUseCase = mock(OAuthTransactionUseCase.class);
-    googleAuthClient = mock(GoogleAuthClient.class);
+    startOAuthUseCase = mock(StartOAuthUseCase.class);
     browserBindingCookie = mock(OAuthBrowserBindingCookie.class);
     oAuthTransactionProperties = new OAuthTransactionProperties();
     oAuthTransactionProperties.setTtl(TTL);
     jwtProperties = new JwtProperties();
+    nativeWebRequest = mock(NativeWebRequest.class);
+    HttpServletRequest request = new MockHttpServletRequest();
+    when(nativeWebRequest.getNativeRequest(HttpServletRequest.class)).thenReturn(request);
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
@@ -89,17 +98,19 @@ class AuthControllerTest {
         registerUserUseCase,
         jwtProperties,
         oAuthTransactionUseCase,
-        googleAuthClient,
+        startOAuthUseCase,
         browserBindingCookie,
-        oAuthTransactionProperties);
+        oAuthTransactionProperties,
+        nativeWebRequest);
   }
 
   @Test
   void startOAuth_whenLogin_thenCreatesTransactionAndRedirectsWithCookie() {
     ResponseCookie cookie = givenIssuedCookie();
-    OAuthTransactionResult transaction = givenTransaction(OAuthTransactionMode.LOGIN);
-    when(googleAuthClient.buildAuthorizationUri(transaction.state(), transaction.codeChallenge()))
-        .thenReturn(AUTHORIZATION_URI);
+    com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult transaction =
+        givenTransaction(OAuthTransactionMode.LOGIN);
+    when(startOAuthUseCase.start(any(StartOAuthCommand.class)))
+        .thenReturn(Mono.just(AUTHORIZATION_URI));
 
     ResponseEntity<Void> response = controller.startOAuth("login");
 
@@ -107,10 +118,10 @@ class AuthControllerTest {
     assertEquals(AUTHORIZATION_URI, response.getHeaders().getLocation());
     assertEquals(cookie.toString(), response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
 
-    ArgumentCaptor<InitiateOAuthTransactionCommand> captor =
-        ArgumentCaptor.forClass(InitiateOAuthTransactionCommand.class);
-    verify(oAuthTransactionUseCase).createTransaction(captor.capture());
-    assertArrayEquals(BROWSER_BINDING_HASH, captor.getValue().browserBindingHash());
+    ArgumentCaptor<StartOAuthCommand> captor =
+        ArgumentCaptor.forClass(StartOAuthCommand.class);
+    verify(startOAuthUseCase).start(captor.capture());
+    assertArrayEquals(BROWSER_BINDING_HASH_BYTES, captor.getValue().browserBindingHash().value());
     assertEquals(OAuthTransactionMode.LOGIN, captor.getValue().mode());
     assertEquals(TTL, captor.getValue().ttl());
   }
@@ -118,16 +129,16 @@ class AuthControllerTest {
   @Test
   void startOAuth_whenRegister_thenUsesRegisterMode() {
     givenIssuedCookie();
-    OAuthTransactionResult transaction = givenTransaction(OAuthTransactionMode.REGISTER);
-    when(googleAuthClient.buildAuthorizationUri(transaction.state(), transaction.codeChallenge()))
-        .thenReturn(AUTHORIZATION_URI);
+    givenTransaction(OAuthTransactionMode.REGISTER);
+    when(startOAuthUseCase.start(any(StartOAuthCommand.class)))
+        .thenReturn(Mono.just(AUTHORIZATION_URI));
 
     ResponseEntity<Void> response = controller.startOAuth("register");
 
     assertEquals(HttpStatus.FOUND, response.getStatusCode());
-    ArgumentCaptor<InitiateOAuthTransactionCommand> captor =
-        ArgumentCaptor.forClass(InitiateOAuthTransactionCommand.class);
-    verify(oAuthTransactionUseCase).createTransaction(captor.capture());
+    ArgumentCaptor<StartOAuthCommand> captor =
+        ArgumentCaptor.forClass(StartOAuthCommand.class);
+    verify(startOAuthUseCase).start(captor.capture());
     assertEquals(OAuthTransactionMode.REGISTER, captor.getValue().mode());
   }
 
@@ -136,7 +147,7 @@ class AuthControllerTest {
     ResponseEntity<Void> response = controller.startOAuth("unsupported");
 
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-    verifyNoInteractions(browserBindingCookie, oAuthTransactionUseCase, googleAuthClient);
+    verifyNoInteractions(browserBindingCookie, startOAuthUseCase);
   }
 
   @ParameterizedTest
@@ -162,8 +173,9 @@ class AuthControllerTest {
         .name("Test User");
     ResponseCookie clearCookie = givenClearCookie();
 
-    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
-    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
+        .thenReturn(BROWSER_BINDING_HASH);
+    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
     when(googleAuthenticationUseCase.authenticateWithGoogle(command, REQUEST_ID, FLOW_ID))
         .thenReturn(Mono.just(session));
     when(authenticationMapper.toResponse(session, expectedSeconds)).thenReturn(body);
@@ -193,8 +205,9 @@ class AuthControllerTest {
     UserCreatedResponse body = new UserCreatedResponse().userId(user.getId().getValue());
     ResponseCookie clearCookie = givenClearCookie();
 
-    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
-    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
+        .thenReturn(BROWSER_BINDING_HASH);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
     when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.just(result));
     when(createUserMapper.toResponse(user)).thenReturn(body);
 
@@ -218,8 +231,9 @@ class AuthControllerTest {
     RegisterUserCommand command = RegisterUserCommand.of(
         "GOOGLE", AUTH_CODE, request.getState(), BROWSER_BINDING_HASH);
 
-    when(browserBindingCookie.readBrowserBindingHash()).thenReturn(BROWSER_BINDING_HASH);
-    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
+        .thenReturn(BROWSER_BINDING_HASH);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
     // Mono.empty().block() returns null, which reaches the intended null-result branch
     when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.empty());
 
@@ -232,7 +246,7 @@ class AuthControllerTest {
 
     // And - the exact request is mapped to the exact command
     ArgumentCaptor<CreateUserRequest> requestCaptor = ArgumentCaptor.forClass(CreateUserRequest.class);
-    verify(createUserMapper).toCommand(requestCaptor.capture(), eq(BROWSER_BINDING_HASH));
+    verify(createUserMapper).toCommand(requestCaptor.capture(), eq(BROWSER_BINDING_HASH.value()));
     assertSame(request, requestCaptor.getValue());
 
     // And - the use case receives the exact mapped command, request UUID and flow UUID
@@ -269,9 +283,11 @@ class AuthControllerTest {
     return cookie;
   }
 
-  private OAuthTransactionResult givenTransaction(OAuthTransactionMode mode) {
-    OAuthTransactionResult transaction = new OAuthTransactionResult(
-        UUID.randomUUID(), "state", "challenge", mode);
+  private com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult givenTransaction(
+      OAuthTransactionMode mode) {
+    com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult transaction =
+        new com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult(
+            UUID.randomUUID(), "state", "challenge", mode);
     when(oAuthTransactionUseCase.createTransaction(any())).thenReturn(Mono.just(transaction));
     return transaction;
   }
