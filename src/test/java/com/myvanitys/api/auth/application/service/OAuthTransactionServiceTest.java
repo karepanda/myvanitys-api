@@ -26,6 +26,7 @@ import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
+import com.myvanitys.api.auth.domain.model.Sha256;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
 import com.myvanitys.api.auth.infrastructure.security.OAuthTransactionCrypto;
 import org.junit.jupiter.api.BeforeEach;
@@ -163,7 +164,7 @@ class OAuthTransactionServiceTest {
     ) {
       return new OAuthTransaction(
           UUID.randomUUID(),
-          sha256(state),
+          Sha256.of(state),
           BROWSER_BINDING.value(),
           crypto.encrypt(verifier),
           mode,
@@ -224,7 +225,7 @@ class OAuthTransactionServiceTest {
           state, "replay-verifier", OAuthTransactionMode.REGISTER,
           Instant.now(), Instant.now().plus(5, ChronoUnit.MINUTES), Instant.now());
 
-      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
 
       // When / Then
       StepVerifier.create(target.consumeTransaction(callbackCommand(state)))
@@ -243,7 +244,7 @@ class OAuthTransactionServiceTest {
           state, "binding-verifier", OAuthTransactionMode.LOGIN,
           Instant.now(), Instant.now().plus(5, ChronoUnit.MINUTES), null);
 
-      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
 
       // When / Then - different browser binding
       StepVerifier.create(target.consumeTransaction(
@@ -263,7 +264,7 @@ class OAuthTransactionServiceTest {
           state, "expired-verifier", OAuthTransactionMode.LOGIN,
           Instant.now().minus(10, ChronoUnit.MINUTES), Instant.now().minus(5, ChronoUnit.MINUTES), null);
 
-      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
 
       // When / Then
       StepVerifier.create(target.consumeTransaction(callbackCommand(state)))
@@ -283,7 +284,7 @@ class OAuthTransactionServiceTest {
           state, "boundary-verifier", OAuthTransactionMode.LOGIN,
           fixedNow.minusSeconds(300), fixedNow, null);
 
-      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
       when(repository.consume(eq(transaction.getTransactionId()), any(Instant.class))).thenReturn(Mono.just(true));
 
       // When / Then
@@ -307,7 +308,7 @@ class OAuthTransactionServiceTest {
           state, "past-verifier", OAuthTransactionMode.LOGIN,
           expiresAt.minusSeconds(300), expiresAt, null);
 
-      when(repository.findByStateHash(sha256(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
 
       // When / Then
       try (MockedStatic<Instant> mocked = mockInstantNow(fixedNow)) {
@@ -343,14 +344,6 @@ class OAuthTransactionServiceTest {
     try {
       byte[] hash = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.UTF_8));
       return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-    } catch (Exception e) {
-      throw new IllegalStateException(e);
-    }
-  }
-
-  private static byte[] sha256(String input) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
     } catch (Exception e) {
       throw new IllegalStateException(e);
     }

@@ -59,8 +59,7 @@ class AuthControllerTest {
   private static final UUID FLOW_ID = UUID.fromString("11111111-0000-0000-0000-000000000002");
   private static final String AUTH_CODE = "4/0AbCd_ExAmPlE-CoD3";
   private static final Duration TTL = Duration.ofMinutes(7);
-  private static final byte[] BROWSER_BINDING_HASH_BYTES = new byte[32];
-  private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(BROWSER_BINDING_HASH_BYTES);
+  private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
   private static final URI AUTHORIZATION_URI = URI.create(
       "https://accounts.google.com/o/oauth2/v2/auth?state=state&code_challenge=challenge");
 
@@ -121,7 +120,7 @@ class AuthControllerTest {
     ArgumentCaptor<StartOAuthCommand> captor =
         ArgumentCaptor.forClass(StartOAuthCommand.class);
     verify(startOAuthUseCase).start(captor.capture());
-    assertArrayEquals(BROWSER_BINDING_HASH_BYTES, captor.getValue().browserBindingHash().value());
+    assertArrayEquals(BROWSER_BINDING_HASH.value(), captor.getValue().browserBindingHash().value());
     assertEquals(OAuthTransactionMode.LOGIN, captor.getValue().mode());
     assertEquals(TTL, captor.getValue().ttl());
   }
@@ -175,7 +174,7 @@ class AuthControllerTest {
 
     when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
         .thenReturn(BROWSER_BINDING_HASH);
-    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
+    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
     when(googleAuthenticationUseCase.authenticateWithGoogle(command, REQUEST_ID, FLOW_ID))
         .thenReturn(Mono.just(session));
     when(authenticationMapper.toResponse(session, expectedSeconds)).thenReturn(body);
@@ -207,7 +206,7 @@ class AuthControllerTest {
 
     when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
         .thenReturn(BROWSER_BINDING_HASH);
-    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
     when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.just(result));
     when(createUserMapper.toResponse(user)).thenReturn(body);
 
@@ -233,7 +232,7 @@ class AuthControllerTest {
 
     when(browserBindingCookie.readBrowserBindingHash(any(HttpServletRequest.class)))
         .thenReturn(BROWSER_BINDING_HASH);
-    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH.value())).thenReturn(command);
+    when(createUserMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
     // Mono.empty().block() returns null, which reaches the intended null-result branch
     when(registerUserUseCase.execute(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.empty());
 
@@ -246,7 +245,7 @@ class AuthControllerTest {
 
     // And - the exact request is mapped to the exact command
     ArgumentCaptor<CreateUserRequest> requestCaptor = ArgumentCaptor.forClass(CreateUserRequest.class);
-    verify(createUserMapper).toCommand(requestCaptor.capture(), eq(BROWSER_BINDING_HASH.value()));
+    verify(createUserMapper).toCommand(requestCaptor.capture(), eq(BROWSER_BINDING_HASH));
     assertSame(request, requestCaptor.getValue());
 
     // And - the use case receives the exact mapped command, request UUID and flow UUID

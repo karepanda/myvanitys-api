@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(MockitoExtension.class)
 class CreateUserMapperTest {
 
-    private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+    private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
 
     private CreateUserMapper createUserMapper;
 
@@ -34,7 +34,7 @@ class CreateUserMapperTest {
 
         @Test
         void when_validRequest_then_returnsCommand() {
-// Arrange
+    // Arrange
             CreateUserRequest request = new CreateUserRequest();
             request.setAuthProvider(CreateUserRequest.AuthProviderEnum.GOOGLE);
             request.setAuthCode("valid_code");
@@ -48,7 +48,7 @@ class CreateUserMapperTest {
             assertThat(command.provider()).isEqualTo("google");
             assertThat(command.code()).isEqualTo("valid_code");
             assertThat(command.state()).isEqualTo("test-state");
-            assertThat(command.browserBindingHash().value()).isEqualTo(BROWSER_BINDING_HASH);
+            assertThat(command.browserBindingHash()).isEqualTo(BROWSER_BINDING_HASH);
         }
     }
 
@@ -64,7 +64,6 @@ class CreateUserMapperTest {
         assertThat(result).isNotNull();
         assertThat(result.getUserId()).isEqualTo(user.getId().getValue());
     }
-
 
 
 }

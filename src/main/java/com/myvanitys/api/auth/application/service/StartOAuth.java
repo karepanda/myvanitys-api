@@ -25,8 +25,7 @@ public class StartOAuth implements StartOAuthUseCase {
     InitiateOAuthTransactionCommand initiate = new InitiateOAuthTransactionCommand(
         command.browserBindingHash(), command.mode(), command.ttl());
     return oAuthTransactionUseCase.createTransaction(initiate)
-        .flatMap(result -> Mono.just(
-            googleAuthClient.buildAuthorizationUri(result.state(), result.codeChallenge())))
+        .map(result -> googleAuthClient.buildAuthorizationUri(result.state(), result.codeChallenge()))
         .doOnError(error -> log.error("OAuth start failed. type={}", error.getClass().getName()));
   }
 }

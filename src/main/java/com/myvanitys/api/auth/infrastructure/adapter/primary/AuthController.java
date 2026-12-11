@@ -10,6 +10,7 @@ import com.myvanitys.api.auth.application.port.primary.command.StartOAuthCommand
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.infrastructure.adapter.primary.mapper.AuthenticationMapper;
@@ -68,7 +69,6 @@ public class AuthController implements AuthenticationApiDelegate {
       return ResponseEntity.badRequest().build();
     }
 
-    HttpServletRequest request = nativeWebRequest.getNativeRequest(HttpServletRequest.class);
     OAuthBrowserBindingCookie.IssuedCookie issuedCookie = browserBindingCookie.issue();
     StartOAuthCommand command = new StartOAuthCommand(
         issuedCookie.browserBindingHash(),
@@ -95,7 +95,7 @@ public class AuthController implements AuthenticationApiDelegate {
       String xRequestedWith) {
 
     HttpServletRequest request = nativeWebRequest.getNativeRequest(HttpServletRequest.class);
-    byte[] browserBindingHash = browserBindingCookie.readBrowserBindingHash(request).value();
+    BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest, browserBindingHash);
 
     UserSession session = googleAuthenticationUseCase.authenticateWithGoogle(command, xRequestID, xFlowID).block();
@@ -118,7 +118,7 @@ public class AuthController implements AuthenticationApiDelegate {
       String xRequestedWith) {
 
     HttpServletRequest request = nativeWebRequest.getNativeRequest(HttpServletRequest.class);
-    byte[] browserBindingHash = browserBindingCookie.readBrowserBindingHash(request).value();
+    BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     RegisterUserCommand command = createUserMapper.toCommand(createUserRequest, browserBindingHash);
 
     UserRegistrationResult result = registerUserUseCase.execute(command, xRequestID, xFlowID).block();

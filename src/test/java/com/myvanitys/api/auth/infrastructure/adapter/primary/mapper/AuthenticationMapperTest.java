@@ -16,7 +16,7 @@ import java.util.UUID;
 
 class AuthenticationMapperTest {
 
-    private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+    private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
 
     private final AuthenticationMapper mapper = Mappers.getMapper(AuthenticationMapper.class);
 
@@ -57,7 +57,7 @@ class AuthenticationMapperTest {
         assertThat(result).isNotNull();
         assertThat(result.code()).isEqualTo(code);
         assertThat(result.state()).isEqualTo(state);
-        assertThat(result.browserBindingHash().value()).isEqualTo(BROWSER_BINDING_HASH);
+        assertThat(result.browserBindingHash()).isEqualTo(BROWSER_BINDING_HASH);
     }
 
     @Test

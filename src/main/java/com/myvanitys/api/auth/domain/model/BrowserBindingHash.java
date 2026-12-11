@@ -21,15 +21,7 @@ public record BrowserBindingHash(byte[] value) {
     if (cookieValue.isBlank()) {
       throw new IllegalArgumentException("cookie value cannot be blank");
     }
-    return new BrowserBindingHash(sha256(cookieValue));
-  }
-
-  public static BrowserBindingHash fromState(String state) {
-    Objects.requireNonNull(state, "state cannot be null");
-    if (state.isBlank()) {
-      throw new IllegalArgumentException("state cannot be blank");
-    }
-    return new BrowserBindingHash(sha256(state));
+    return new BrowserBindingHash(Sha256.of(cookieValue));
   }
 
   @Override
@@ -57,14 +49,5 @@ public record BrowserBindingHash(byte[] value) {
   @Override
   public String toString() {
     return "BrowserBindingHash[length=" + value.length + "]";
-  }
-
-  private static byte[] sha256(String input) {
-    try {
-      return java.security.MessageDigest.getInstance("SHA-256")
-          .digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    } catch (Exception e) {
-      throw new OAuthTransactionException("Failed to compute SHA-256", e);
-    }
   }
 }

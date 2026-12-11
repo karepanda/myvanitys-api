@@ -8,6 +8,7 @@ import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionRe
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
+import com.myvanitys.api.auth.domain.model.Sha256;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
 import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
 import com.myvanitys.api.common.LogSanitizer;
@@ -18,6 +19,7 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -52,7 +54,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
 
     OAuthTransaction transaction = new OAuthTransaction(
         UUID.randomUUID(),
-        BrowserBindingHash.fromState(state).value(),
+        Sha256.of(state),
         command.browserBindingHash().value(),
         pkceVerifierEncrypted,
         command.mode(),
@@ -79,7 +81,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
 
     Instant now = Instant.now();
 
-    return repository.findByStateHash(BrowserBindingHash.fromState(command.state()).value())
+    return repository.findByStateHash(Sha256.of(command.state()))
         .map(optional -> requireValidTransaction(optional, command, now))
         .flatMap(transaction -> repository.consume(transaction.getTransactionId(), now)
             .map(consumed -> requireConsumed(consumed, transaction)))
@@ -148,7 +150,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hash = digest.digest(codeVerifier.getBytes(StandardCharsets.UTF_8));
       return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-    } catch (Exception e) {
+    } catch (NoSuchAlgorithmException e) {
       throw new OAuthTransactionException("Failed to compute PKCE code challenge", e);
     }
   }
