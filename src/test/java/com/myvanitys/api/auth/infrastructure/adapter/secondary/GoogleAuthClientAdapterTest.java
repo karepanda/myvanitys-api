@@ -1,5 +1,6 @@
 package com.myvanitys.api.auth.infrastructure.adapter.secondary;
 
+import com.myvanitys.api.auth.domain.exception.GoogleAuthException;
 import com.myvanitys.api.auth.infrastructure.config.GoogleClientProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GoogleAuthClientAdapterTest {
 
@@ -54,6 +56,27 @@ class GoogleAuthClientAdapterTest {
         .contains("code_challenge=e%20f%26g%3Dh");
     assertThat(queryParam(uri, "state")).isEqualTo("a b&c=d");
     assertThat(queryParam(uri, "code_challenge")).isEqualTo("e f&g=h");
+  }
+
+  @Test
+  void exchangeCodeForUserInfo_whenVerifierIsNull_thenErrorsWithoutCallingTokenEndpoint() {
+    assertThatThrownBy(() -> target.exchangeCodeForUserInfo("auth-code", null).block())
+        .isInstanceOf(GoogleAuthException.class)
+        .hasMessage("PKCE code verifier is required");
+  }
+
+  @Test
+  void exchangeCodeForUserInfo_whenVerifierIsBlank_thenErrorsWithoutCallingTokenEndpoint() {
+    assertThatThrownBy(() -> target.exchangeCodeForUserInfo("auth-code", "   ").block())
+        .isInstanceOf(GoogleAuthException.class)
+        .hasMessage("PKCE code verifier is required");
+  }
+
+  @Test
+  void exchangeCodeForUserInfo_whenVerifierIsEmpty_thenErrorsWithoutCallingTokenEndpoint() {
+    assertThatThrownBy(() -> target.exchangeCodeForUserInfo("auth-code", "").block())
+        .isInstanceOf(GoogleAuthException.class)
+        .hasMessage("PKCE code verifier is required");
   }
 
   private static String queryParam(URI uri, String name) {

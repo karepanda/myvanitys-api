@@ -60,6 +60,9 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
 
   @Override
   public Mono<GoogleUserInfo> exchangeCodeForUserInfo(String authorizationCode, String codeVerifier) {
+    if (codeVerifier == null || codeVerifier.isBlank()) {
+      return Mono.error(new GoogleAuthException("PKCE code verifier is required"));
+    }
     log.debug("Starting Google authentication process with authorization code");
     String effectiveRedirectUri = googleClientProperties.getRedirectUri();
 
@@ -126,9 +129,7 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
     tokenRequestParams.add("client_id", googleClientProperties.getClientId());
     tokenRequestParams.add("client_secret", googleClientProperties.getClientSecret());
     tokenRequestParams.add("redirect_uri", redirectUri);
-    if (codeVerifier != null && !codeVerifier.isBlank()) {
-      tokenRequestParams.add("code_verifier", codeVerifier);
-    }
+    tokenRequestParams.add("code_verifier", codeVerifier);
     tokenRequestParams.add("grant_type", "authorization_code");
     return tokenRequestParams;
   }
