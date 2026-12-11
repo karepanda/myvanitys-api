@@ -1,14 +1,13 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.infrastructure.config.OAuthTransactionProperties;
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,7 +22,6 @@ public class OAuthBrowserBindingCookie {
 
   public static final String COOKIE_NAME = "__Host-myvanitys_oauth_tx";
 
-  private static final int VALUE_BYTES = 32;
   private static final String COOKIE_PATH = "/";
   private static final String SAME_SITE = "Lax";
   private static final String UNAVAILABLE_MESSAGE = "OAuth browser binding is unavailable";
@@ -36,7 +34,7 @@ public class OAuthBrowserBindingCookie {
     ResponseCookie cookie = baseCookie(value)
         .maxAge(properties.getTtl())
         .build();
-    return new IssuedCookie(cookie, sha256(value));
+    return new IssuedCookie(cookie, BrowserBindingHash.fromCookieValue(value));
   }
 
   public ResponseCookie clear() {
@@ -45,12 +43,12 @@ public class OAuthBrowserBindingCookie {
         .build();
   }
 
-  public byte[] readBrowserBindingHash() {
-    String value = readCookieValue();
+  public BrowserBindingHash readBrowserBindingHash(HttpServletRequest request) {
+    String value = readCookieValue(request);
     if (value == null || value.isBlank()) {
       throw new OAuthTransactionException(UNAVAILABLE_MESSAGE);
     }
-    return sha256(value);
+    return BrowserBindingHash.fromCookieValue(value);
   }
 
   private ResponseCookie.ResponseCookieBuilder baseCookie(String value) {
@@ -61,12 +59,8 @@ public class OAuthBrowserBindingCookie {
         .path(COOKIE_PATH);
   }
 
-  private String readCookieValue() {
-    RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-    if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
-      throw new OAuthTransactionException(UNAVAILABLE_MESSAGE);
-    }
-    Cookie[] cookies = servletAttributes.getRequest().getCookies();
+  private String readCookieValue(HttpServletRequest request) {
+    Cookie[] cookies = request.getCookies();
     if (cookies == null) {
       return null;
     }
@@ -79,19 +73,11 @@ public class OAuthBrowserBindingCookie {
   }
 
   private String randomValue() {
-    byte[] bytes = new byte[VALUE_BYTES];
+    byte[] bytes = new byte[32];
     secureRandom.nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
-  private static byte[] sha256(String value) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-    } catch (NoSuchAlgorithmException e) {
-      throw new OAuthTransactionException("Failed to compute OAuth browser binding hash", e);
-    }
-  }
-
-  public record IssuedCookie(ResponseCookie cookie, byte[] browserBindingHash) {
+  public record IssuedCookie(ResponseCookie cookie, BrowserBindingHash browserBindingHash) {
   }
 }
