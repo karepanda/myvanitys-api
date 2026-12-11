@@ -14,6 +14,7 @@ import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
@@ -79,7 +80,7 @@ class AuthenticationLogRedactionTest {
   @Test
   void shouldNotLogAuthorizationCodeOrEmail() {
     GoogleAuthCommand command = GoogleAuthCommand.of(
-        SYNTHETIC_AUTH_CODE, "synthetic-oauth-state", new byte[32]);
+        SYNTHETIC_AUTH_CODE, "synthetic-oauth-state", new BrowserBindingHash(new byte[32]));
     GoogleUserInfo googleUserInfo = new GoogleUserInfo(SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe", "https://example.com/pic.jpg");
 
     User user = new User(new EntityId(UUID.randomUUID()), SYNTHETIC_GOOGLE_ID, SYNTHETIC_EMAIL, "Jane Doe");

@@ -8,6 +8,7 @@ import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTran
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
@@ -51,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerTestIT extends AbstractIntegrationTest {
 
     private static final String STATE = "test-state-0123456789abcdef";
-    private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+    private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
 
     @Autowired
     private RegisterUserUseCase registerUserUseCase;

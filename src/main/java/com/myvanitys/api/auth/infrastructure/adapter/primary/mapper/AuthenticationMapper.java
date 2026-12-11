@@ -1,6 +1,7 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary.mapper;
 
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
@@ -16,7 +17,8 @@ public interface AuthenticationMapper {
       return null;
     }
 
-    return GoogleAuthCommand.of(request.getCode(), request.getState(), browserBindingHash);
+    return GoogleAuthCommand.of(request.getCode(), request.getState(),
+        new BrowserBindingHash(browserBindingHash));
   }
 
   @Mapping(source = "session.token", target = "token")

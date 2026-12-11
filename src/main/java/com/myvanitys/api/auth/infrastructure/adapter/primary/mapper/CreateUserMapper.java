@@ -1,6 +1,7 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary.mapper;
 
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
@@ -18,7 +19,7 @@ public interface CreateUserMapper {
             request.getAuthProvider().toString(),
             request.getAuthCode(),
             request.getState(),
-            browserBindingHash);
+            new BrowserBindingHash(browserBindingHash));
     }
 
     @Mapping(source = "id.value", target = "userId")

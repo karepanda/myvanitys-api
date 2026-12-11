@@ -1,5 +1,6 @@
 package com.myvanitys.api.auth.application.port.primary.command;
 
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RegisterUserCommandTest {
 
-    private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+    private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
 
     @Nested
     class ConstructorTests {
@@ -33,7 +34,7 @@ class RegisterUserCommandTest {
             assertEquals(provider, command.provider());
             assertEquals(code, command.code());
             assertEquals(state, command.state());
-            assertArrayEquals(BROWSER_BINDING_HASH, command.browserBindingHash());
+            assertArrayEquals(BROWSER_BINDING_HASH.value(), command.browserBindingHash().value());
             assertEquals(registrationDate, command.registrationDate());
         }
 
@@ -49,14 +50,10 @@ class RegisterUserCommandTest {
         }
 
         @Test
-        void shouldRejectNullOrWrongSizedBrowserBindingHash() {
+        void shouldRejectNullBrowserBindingHash() {
             IllegalArgumentException nullException = assertThrows(IllegalArgumentException.class, () ->
                 new RegisterUserCommand("google", "auth-code", "oauth-state", null, null));
-            assertEquals("Browser binding hash must be 32 bytes", nullException.getMessage());
-
-            IllegalArgumentException wrongSizeException = assertThrows(IllegalArgumentException.class, () ->
-                new RegisterUserCommand("google", "auth-code", "oauth-state", new byte[31], null));
-            assertEquals("Browser binding hash must be 32 bytes", wrongSizeException.getMessage());
+            assertEquals("Browser binding hash cannot be null", nullException.getMessage());
         }
     }
 

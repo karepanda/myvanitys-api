@@ -23,6 +23,7 @@ import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTran
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
@@ -44,7 +45,7 @@ class OAuthTransactionServiceTest {
   private static final String BASE64_KEY = Base64.getEncoder()
       .encodeToString(new byte[32]);
 
-  private static final byte[] BROWSER_BINDING = hash((byte) 1);
+  private static final BrowserBindingHash BROWSER_BINDING = new BrowserBindingHash(hash((byte) 1));
 
   @Mock
   private OAuthTransactionRepository repository;
@@ -163,7 +164,7 @@ class OAuthTransactionServiceTest {
       return new OAuthTransaction(
           UUID.randomUUID(),
           sha256(state),
-          BROWSER_BINDING,
+          BROWSER_BINDING.value(),
           crypto.encrypt(verifier),
           mode,
           createdAt,
@@ -246,7 +247,7 @@ class OAuthTransactionServiceTest {
 
       // When / Then - different browser binding
       StepVerifier.create(target.consumeTransaction(
-              new CallbackOAuthTransactionCommand(state, hash((byte) 2))))
+              new CallbackOAuthTransactionCommand(state, new BrowserBindingHash(hash((byte) 2)))))
           .expectErrorMatches(e -> e instanceof OAuthTransactionException
               && e.getMessage().contains("browser binding mismatch"))
           .verify();

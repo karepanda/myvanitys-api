@@ -3,6 +3,7 @@ package com.myvanitys.api.auth.infrastructure.adapter.primary.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.model.v1.AuthResponse;
@@ -56,7 +57,7 @@ class AuthenticationMapperTest {
         assertThat(result).isNotNull();
         assertThat(result.code()).isEqualTo(code);
         assertThat(result.state()).isEqualTo(state);
-        assertThat(result.browserBindingHash()).isEqualTo(BROWSER_BINDING_HASH);
+        assertThat(result.browserBindingHash().value()).isEqualTo(BROWSER_BINDING_HASH);
     }
 
     @Test

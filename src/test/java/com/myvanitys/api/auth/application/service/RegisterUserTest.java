@@ -16,6 +16,7 @@ import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTrans
 import com.myvanitys.api.auth.domain.exception.AuthenticationFailedException;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserAlreadyExistsException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
@@ -57,7 +58,7 @@ class RegisterUserTest {
 
   private final String state = "test-oauth-state";
 
-  private final byte[] browserBindingHash = new byte[32];
+  private final BrowserBindingHash browserBindingHash = new BrowserBindingHash(new byte[32]);
 
   private final String codeVerifier = "test-code-verifier";
 

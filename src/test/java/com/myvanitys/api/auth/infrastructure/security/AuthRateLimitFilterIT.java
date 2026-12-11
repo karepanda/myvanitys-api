@@ -2,6 +2,7 @@ package com.myvanitys.api.auth.infrastructure.security;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
 import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
 import com.myvanitys.api.auth.infrastructure.AuthRateLimitCounter;
@@ -68,7 +69,7 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
 
   @BeforeEach
   void setUpControllerResponse() {
-    var command = GoogleAuthCommand.of("valid-code", STATE, new byte[32]);
+    var command = GoogleAuthCommand.of("valid-code", STATE, new BrowserBindingHash(new byte[32]));
     var userId = UUID.fromString("01965972-7033-7950-9cb1-56fe1251e730");
     var user = new User(new EntityId(userId), "google-user", "user@example.com", "User");
     var session = new UserSession("token", user);

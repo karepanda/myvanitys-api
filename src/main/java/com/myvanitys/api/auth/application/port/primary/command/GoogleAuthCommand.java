@@ -1,8 +1,8 @@
 package com.myvanitys.api.auth.application.port.primary.command;
 
-public record GoogleAuthCommand(String code, String state, byte[] browserBindingHash) {
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 
-  private static final int BROWSER_BINDING_HASH_BYTES = 32;
+public record GoogleAuthCommand(String code, String state, BrowserBindingHash browserBindingHash) {
 
   public GoogleAuthCommand {
     if (code == null || code.isBlank()) {
@@ -11,12 +11,12 @@ public record GoogleAuthCommand(String code, String state, byte[] browserBinding
     if (state == null || state.isBlank()) {
       throw new IllegalArgumentException("OAuth state cannot be null or blank");
     }
-    if (browserBindingHash == null || browserBindingHash.length != BROWSER_BINDING_HASH_BYTES) {
-      throw new IllegalArgumentException("Browser binding hash must be 32 bytes");
+    if (browserBindingHash == null) {
+      throw new IllegalArgumentException("Browser binding hash cannot be null");
     }
   }
 
-  public static GoogleAuthCommand of(String code, String state, byte[] browserBindingHash) {
+  public static GoogleAuthCommand of(String code, String state, BrowserBindingHash browserBindingHash) {
     return new GoogleAuthCommand(code, state, browserBindingHash);
   }
 }

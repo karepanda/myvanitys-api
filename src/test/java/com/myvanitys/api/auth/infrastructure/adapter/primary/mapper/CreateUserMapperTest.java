@@ -1,6 +1,7 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary.mapper;
 
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
@@ -47,7 +48,7 @@ class CreateUserMapperTest {
             assertThat(command.provider()).isEqualTo("google");
             assertThat(command.code()).isEqualTo("valid_code");
             assertThat(command.state()).isEqualTo("test-state");
-            assertThat(command.browserBindingHash()).isEqualTo(BROWSER_BINDING_HASH);
+            assertThat(command.browserBindingHash().value()).isEqualTo(BROWSER_BINDING_HASH);
         }
     }
 

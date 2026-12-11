@@ -15,6 +15,7 @@ import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserNotFoundException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
@@ -53,7 +54,7 @@ class GoogleAuthenticationTest {
 
   private static final String AUTHORIZATION_CODE = "authorization-code";
   private static final String STATE = "oauth-state";
-  private static final byte[] BROWSER_BINDING_HASH = new byte[32];
+  private static final BrowserBindingHash BROWSER_BINDING_HASH = new BrowserBindingHash(new byte[32]);
   private static final String CODE_VERIFIER = "test-code-verifier";
   private static final String INVALID_TRANSACTION_MESSAGE = "OAuth transaction is invalid";
 
