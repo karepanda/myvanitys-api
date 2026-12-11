@@ -26,11 +26,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.NativeWebRequest;
 
 import java.net.URI;
 import java.util.Locale;
@@ -60,7 +60,7 @@ public class AuthController implements AuthenticationApiDelegate {
 
   private final OAuthTransactionProperties oAuthTransactionProperties;
 
-  private final NativeWebRequest nativeWebRequest;
+  private final ObjectProvider<HttpServletRequest> requestProvider;
 
   @Override
   public ResponseEntity<Void> startOAuth(String mode) {
@@ -94,7 +94,7 @@ public class AuthController implements AuthenticationApiDelegate {
       URI origin,
       String xRequestedWith) {
 
-    HttpServletRequest request = nativeWebRequest.getNativeRequest(HttpServletRequest.class);
+    HttpServletRequest request = currentRequest();
     BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest, browserBindingHash);
 
@@ -117,7 +117,7 @@ public class AuthController implements AuthenticationApiDelegate {
       URI origin,
       String xRequestedWith) {
 
-    HttpServletRequest request = nativeWebRequest.getNativeRequest(HttpServletRequest.class);
+    HttpServletRequest request = currentRequest();
     BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     RegisterUserCommand command = createUserMapper.toCommand(createUserRequest, browserBindingHash);
 
@@ -132,6 +132,14 @@ public class AuthController implements AuthenticationApiDelegate {
         .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString())
         .body(response);
 
+  }
+
+  private HttpServletRequest currentRequest() {
+    HttpServletRequest request = requestProvider.getIfAvailable();
+    if (request == null) {
+      throw new OAuthTransactionException("OAuth browser binding is unavailable");
+    }
+    return request;
   }
 
   private static Optional<OAuthTransactionMode> resolveMode(String mode) {

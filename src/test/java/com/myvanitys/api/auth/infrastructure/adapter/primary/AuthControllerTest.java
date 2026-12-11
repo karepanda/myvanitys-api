@@ -22,18 +22,19 @@ import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
+import com.myvanitys.api.rest.v1.AuthenticationApiDelegate;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.web.context.request.NativeWebRequest;
 import reactor.core.publisher.Mono;
 
 import java.net.URI;
@@ -72,8 +73,9 @@ class AuthControllerTest {
   private OAuthBrowserBindingCookie browserBindingCookie;
   private OAuthTransactionProperties oAuthTransactionProperties;
   private JwtProperties jwtProperties;
-  private NativeWebRequest nativeWebRequest;
+  private ObjectProvider<HttpServletRequest> requestProvider;
   private AuthController controller;
+  private HttpServletRequest mockRequest;
 
   @BeforeEach
   void setUp() {
@@ -87,9 +89,10 @@ class AuthControllerTest {
     oAuthTransactionProperties = new OAuthTransactionProperties();
     oAuthTransactionProperties.setTtl(TTL);
     jwtProperties = new JwtProperties();
-    nativeWebRequest = mock(NativeWebRequest.class);
-    HttpServletRequest request = new MockHttpServletRequest();
-    when(nativeWebRequest.getNativeRequest(HttpServletRequest.class)).thenReturn(request);
+    mockRequest = new MockHttpServletRequest();
+    requestProvider = mock(ObjectProvider.class);
+    when(requestProvider.getIfAvailable()).thenReturn(mockRequest);
+
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
@@ -100,7 +103,7 @@ class AuthControllerTest {
         startOAuthUseCase,
         browserBindingCookie,
         oAuthTransactionProperties,
-        nativeWebRequest);
+        requestProvider);
   }
 
   @Test
