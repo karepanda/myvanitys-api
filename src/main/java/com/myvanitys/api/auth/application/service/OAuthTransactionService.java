@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
@@ -38,6 +39,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
 
   private final OAuthTransactionRepository repository;
   private final PkceVerifierEncryptor crypto;
+  private final Clock clock;
   private final SecureRandom secureRandom = new SecureRandom();
 
   @Override
@@ -49,7 +51,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     String codeChallenge = computeCodeChallenge(codeVerifier);
     byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier);
 
-    Instant now = Instant.now();
+    Instant now = Instant.now(clock);
     Instant expiresAt = now.plus(command.ttl().getSeconds(), ChronoUnit.SECONDS);
 
     OAuthTransaction transaction = new OAuthTransaction(
@@ -79,7 +81,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     Objects.requireNonNull(command, "command cannot be null");
     Objects.requireNonNull(command.state(), "state cannot be null");
 
-    Instant now = Instant.now();
+    Instant now = Instant.now(clock);
 
     return repository.findByStateHash(Sha256.of(command.state()))
         .map(optional -> requireValidTransaction(optional, command, now))

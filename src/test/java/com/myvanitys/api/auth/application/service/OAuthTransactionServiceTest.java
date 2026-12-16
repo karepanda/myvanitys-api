@@ -3,7 +3,6 @@ package com.myvanitys.api.auth.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -11,8 +10,10 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Optional;
@@ -35,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -57,7 +57,11 @@ class OAuthTransactionServiceTest {
   @BeforeEach
   void setUp() {
     crypto = new OAuthTransactionCrypto(BASE64_KEY);
-    target = new OAuthTransactionService(repository, crypto);
+    target = new OAuthTransactionService(repository, crypto, Clock.systemUTC());
+  }
+
+  private OAuthTransactionService targetWithClock(Clock clock) {
+    return new OAuthTransactionService(repository, crypto, clock);
   }
 
   @Nested
@@ -122,6 +126,28 @@ class OAuthTransactionServiceTest {
       verify(repository).save(captor.capture());
       OAuthTransaction stored = captor.getValue();
       assertThat(stored.getExpiresAt()).isEqualTo(stored.getCreatedAt().plus(ttl));
+    }
+
+    @Test
+    void when_initiate_then_usesInjectedClockForCreatedAtAndExpiresAt() {
+      // Given
+      Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
+      Duration ttl = Duration.ofMinutes(5);
+      OAuthTransactionService fixedClockTarget =
+          targetWithClock(Clock.fixed(fixedNow, ZoneOffset.UTC));
+      InitiateOAuthTransactionCommand command = new InitiateOAuthTransactionCommand(
+          BROWSER_BINDING, OAuthTransactionMode.LOGIN, ttl);
+      when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0, OAuthTransaction.class)));
+
+      // When
+      fixedClockTarget.createTransaction(command).block();
+
+      // Then
+      ArgumentCaptor<OAuthTransaction> captor = ArgumentCaptor.forClass(OAuthTransaction.class);
+      verify(repository).save(captor.capture());
+      OAuthTransaction stored = captor.getValue();
+      assertThat(stored.getCreatedAt()).isEqualTo(fixedNow);
+      assertThat(stored.getExpiresAt()).isEqualTo(fixedNow.plus(ttl));
     }
 
     @Test
@@ -276,60 +302,71 @@ class OAuthTransactionServiceTest {
     }
 
     @Test
-    void when_nowEqualsExpiresAt_then_notExpiredAndConsumeProceeds() {
-      // Given - the transaction expires exactly at the instant the service evaluates
+    void when_consumedExactlyAtExpiresAt_then_acceptedBecauseExpiryIsStrictlyAfterExpiresAt() {
+      // Given - current implementation rejects only when now is strictly after expiresAt
       Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
       String state = "boundary-equal-state";
       OAuthTransaction transaction = storedTransaction(
           state, "boundary-verifier", OAuthTransactionMode.LOGIN,
           fixedNow.minusSeconds(300), fixedNow, null);
+      OAuthTransactionService fixedClockTarget =
+          targetWithClock(Clock.fixed(fixedNow, ZoneOffset.UTC));
 
       when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
       when(repository.consume(eq(transaction.getTransactionId()), any(Instant.class))).thenReturn(Mono.just(true));
 
       // When / Then
-      try (MockedStatic<Instant> mocked = mockInstantNow(fixedNow)) {
-        ConsumedOAuthTransaction consumed = target.consumeTransaction(callbackCommand(state)).block();
+      ConsumedOAuthTransaction consumed = fixedClockTarget.consumeTransaction(callbackCommand(state)).block();
 
-        assertThat(consumed).isNotNull();
-        assertThat(consumed.codeVerifier()).isEqualTo("boundary-verifier");
-      }
-
+      assertThat(consumed).isNotNull();
+      assertThat(consumed.codeVerifier()).isEqualTo("boundary-verifier");
       verify(repository).consume(eq(transaction.getTransactionId()), eq(fixedNow));
     }
 
     @Test
-    void when_nowIsOneMillisecondAfterExpiry_then_expired() {
-      // Given - the transaction expired one millisecond before the evaluated instant
+    void when_consumedBeforeExpiresAt_then_accepted() {
+      // Given
+      Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
+      String state = "before-expiry-state";
+      OAuthTransaction transaction = storedTransaction(
+          state, "before-verifier", OAuthTransactionMode.LOGIN,
+          fixedNow.minusSeconds(300), fixedNow.plusSeconds(1), null);
+      OAuthTransactionService fixedClockTarget =
+          targetWithClock(Clock.fixed(fixedNow, ZoneOffset.UTC));
+
+      when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
+      when(repository.consume(eq(transaction.getTransactionId()), any(Instant.class))).thenReturn(Mono.just(true));
+
+      // When / Then
+      ConsumedOAuthTransaction consumed = fixedClockTarget.consumeTransaction(callbackCommand(state)).block();
+
+      assertThat(consumed).isNotNull();
+      assertThat(consumed.codeVerifier()).isEqualTo("before-verifier");
+      verify(repository).consume(eq(transaction.getTransactionId()), eq(fixedNow));
+    }
+
+    @Test
+    void when_consumedOneMillisecondAfterExpiresAt_then_rejectedAsExpired() {
+      // Given - the clock is one millisecond past expiresAt
       Instant fixedNow = Instant.parse("2026-12-10T10:00:00Z");
       Instant expiresAt = fixedNow.minusMillis(1);
       String state = "boundary-past-state";
       OAuthTransaction transaction = storedTransaction(
           state, "past-verifier", OAuthTransactionMode.LOGIN,
           expiresAt.minusSeconds(300), expiresAt, null);
+      OAuthTransactionService fixedClockTarget =
+          targetWithClock(Clock.fixed(fixedNow, ZoneOffset.UTC));
 
       when(repository.findByStateHash(Sha256.of(state))).thenReturn(Mono.just(Optional.of(transaction)));
 
       // When / Then
-      try (MockedStatic<Instant> mocked = mockInstantNow(fixedNow)) {
-        StepVerifier.create(target.consumeTransaction(callbackCommand(state)))
-            .expectErrorMatches(e -> e instanceof OAuthTransactionException
-                && e.getMessage().contains("expired"))
-            .verify();
-      }
+      StepVerifier.create(fixedClockTarget.consumeTransaction(callbackCommand(state)))
+          .expectErrorMatches(e -> e instanceof OAuthTransactionException
+              && e.getMessage().contains("expired"))
+          .verify();
 
       verify(repository, never()).consume(any(), any());
     }
-  }
-
-  private static MockedStatic<Instant> mockInstantNow(Instant fixedNow) {
-    return mockStatic(Instant.class, invocation -> {
-      if ("now".equals(invocation.getMethod().getName())
-          && invocation.getArguments().length == 0) {
-        return fixedNow;
-      }
-      return invocation.callRealMethod();
-    });
   }
 
   private static byte[] hash(byte discriminator) {
