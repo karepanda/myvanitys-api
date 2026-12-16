@@ -20,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,6 +31,8 @@ import static org.mockito.Mockito.when;
 class AuthRateLimitFilterTest {
 
   private static final String LOGIN_PATH = "/api/v1/auth/google";
+  private static final String REGISTER_PATH = "/api/v1/auth/register";
+  private static final String START_PATH = "/api/v1/auth/oauth/start";
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -168,6 +171,63 @@ class AuthRateLimitFilterTest {
     verify(counter, org.mockito.Mockito.times(2))
         .check(eq(AuthRateLimitScope.LOGIN), clientIp.capture());
     assertThat(clientIp.getAllValues()).containsExactly("192.0.2.17", "192.0.2.18");
+  }
+
+  @Test
+  void getStartPathResolvesOAuthStartScopeAndRejectsWhenCounterRejects() throws Exception {
+    when(counter.check(AuthRateLimitScope.OAUTH_START, "192.0.2.20"))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 21, 17));
+
+    Exchange exchange = exchange("GET", START_PATH, "192.0.2.20");
+
+    assertThat(exchange.chain().getRequest()).isNull();
+    assertThat(exchange.response().getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    assertThat(exchange.response().getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("17");
+    JsonNode body = objectMapper.readTree(exchange.response().getContentAsByteArray());
+    assertThat(body.get("type").asString())
+        .isEqualTo("https://api.myvanitys.com/problems/too-many-requests");
+    verify(counter).check(AuthRateLimitScope.OAUTH_START, "192.0.2.20");
+  }
+
+  @Test
+  void getStartPathAllowedReachesController() throws Exception {
+    when(counter.check(AuthRateLimitScope.OAUTH_START, "192.0.2.21"))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(true, 1, 60));
+
+    Exchange exchange = exchange("GET", START_PATH, "192.0.2.21");
+
+    assertThat(exchange.chain().getRequest()).isNotNull();
+    verify(counter).check(AuthRateLimitScope.OAUTH_START, "192.0.2.21");
+  }
+
+  @Test
+  void getStartPathVariantsAreCountedAsOAuthStart() throws Exception {
+    when(counter.check(eq(AuthRateLimitScope.OAUTH_START), anyString()))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 21, 10));
+
+    Exchange matrixParameter = exchange(
+        "GET", "/api/v1/auth/oauth/start;jsessionid=test", "192.0.2.22");
+    Exchange encodedCharacter = exchange(
+        "GET", "/api/v1/auth/%6fauth/start", "192.0.2.22");
+
+    assertThat(matrixParameter.response().getStatus())
+        .isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    assertThat(encodedCharacter.response().getStatus())
+        .isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    verify(counter, org.mockito.Mockito.times(2))
+        .check(AuthRateLimitScope.OAUTH_START, "192.0.2.22");
+  }
+
+  @Test
+  void wrongMethodForRateLimitedPathsIsNeverCounted() throws Exception {
+    Exchange postStart = exchange("POST", START_PATH, "192.0.2.23");
+    Exchange getLogin = exchange("GET", LOGIN_PATH, "192.0.2.23");
+    Exchange getRegister = exchange("GET", REGISTER_PATH, "192.0.2.23");
+
+    assertThat(postStart.chain().getRequest()).isNotNull();
+    assertThat(getLogin.chain().getRequest()).isNotNull();
+    assertThat(getRegister.chain().getRequest()).isNotNull();
+    verify(counter, never()).check(any(), anyString());
   }
 
   @Test

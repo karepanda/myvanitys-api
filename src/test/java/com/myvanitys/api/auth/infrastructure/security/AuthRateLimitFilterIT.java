@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -121,6 +122,43 @@ class AuthRateLimitFilterIT extends AbstractIntegrationTest {
 
     verify(googleAuthenticationUseCase, never())
         .authenticateWithGoogle(any(), any(), any());
+  }
+
+  @Test
+  void oauthStartGetIsRejectedWith429WhenCounterRejects() throws Exception {
+    when(counter.check(eq(AuthRateLimitScope.OAUTH_START), anyString()))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 21, 29));
+
+    mockMvc.perform(get("/api/v1/auth/oauth/start").param("mode", "login"))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(header().string(HttpHeaders.RETRY_AFTER, "29"))
+        .andExpect(jsonPath("$.type")
+            .value("https://api.myvanitys.com/problems/too-many-requests"));
+
+    verify(counter).check(eq(AuthRateLimitScope.OAUTH_START), anyString());
+  }
+
+  @Test
+  void existingPostScopesStillResolveLoginAndRegister() throws Exception {
+    when(counter.check(eq(AuthRateLimitScope.LOGIN), anyString()))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 21, 29));
+    when(counter.check(eq(AuthRateLimitScope.REGISTER), anyString()))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 21, 29));
+
+    mockMvc.perform(authRequest(URI.create("/api/v1/auth/google")))
+        .andExpect(status().isTooManyRequests());
+
+    mockMvc.perform(post("/api/v1/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Request-ID", REQUEST_ID.toString())
+            .header("X-Flow-ID", FLOW_ID.toString())
+            .content("{\"authProvider\":\"GOOGLE\",\"authCode\":\"valid-code\",\"state\":\""
+                + STATE + "\"}"))
+        .andExpect(status().isTooManyRequests());
+
+    verify(counter).check(eq(AuthRateLimitScope.LOGIN), anyString());
+    verify(counter).check(eq(AuthRateLimitScope.REGISTER), anyString());
+    verify(counter, never()).check(eq(AuthRateLimitScope.OAUTH_START), anyString());
   }
 
   @Test

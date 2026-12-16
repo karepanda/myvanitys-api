@@ -20,7 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -35,6 +34,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
   private static final String LOGIN_PATH = "/api/v1/auth/google";
   private static final String REGISTER_PATH = "/api/v1/auth/register";
+  private static final String START_PATH = "/api/v1/auth/oauth/start";
+
+  private static final String LOGIN_KEY = "POST " + LOGIN_PATH;
+  private static final String REGISTER_KEY = "POST " + REGISTER_PATH;
+  private static final String START_KEY = "GET " + START_PATH;
 
   private static final URI TOO_MANY_REQUESTS_TYPE =
       URI.create("https://api.myvanitys.com/problems/too-many-requests");
@@ -93,13 +97,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
   }
 
   private AuthRateLimitScope scopeFor(HttpServletRequest request) {
-    if (!HttpMethod.POST.matches(request.getMethod())) {
-      return null;
-    }
+    String requestKey = request.getMethod() + " " + normalizedContextRelativePath(request);
 
-    return switch (normalizedContextRelativePath(request)) {
-      case LOGIN_PATH -> AuthRateLimitScope.LOGIN;
-      case REGISTER_PATH -> AuthRateLimitScope.REGISTER;
+    return switch (requestKey) {
+      case LOGIN_KEY -> AuthRateLimitScope.LOGIN;
+      case REGISTER_KEY -> AuthRateLimitScope.REGISTER;
+      case START_KEY -> AuthRateLimitScope.OAUTH_START;
       default -> null;
     };
   }
