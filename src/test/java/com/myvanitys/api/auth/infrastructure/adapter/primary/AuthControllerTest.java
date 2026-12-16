@@ -8,6 +8,7 @@ import com.myvanitys.api.auth.application.port.primary.command.GoogleAuthCommand
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
 import com.myvanitys.api.auth.application.port.primary.command.StartOAuthCommand;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
+import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserRegistrationFailedException;
 import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
@@ -150,6 +151,14 @@ class AuthControllerTest {
 
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
     verifyNoInteractions(browserBindingCookie, startOAuthUseCase);
+  }
+
+  @Test
+  void startOAuth_whenUseCaseReturnsNull_thenThrowsOAuthTransactionException() {
+    givenIssuedCookie();
+    when(startOAuthUseCase.start(any(StartOAuthCommand.class))).thenReturn(Mono.empty());
+
+    assertThrows(OAuthTransactionException.class, () -> controller.startOAuth("login"));
   }
 
   @ParameterizedTest

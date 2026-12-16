@@ -8,6 +8,7 @@ import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTran
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
+import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.User;
@@ -37,11 +38,13 @@ import java.net.URI;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -230,6 +233,34 @@ class AuthControllerTestIT extends AbstractIntegrationTest {
             .content("{\"code\":\"" + authCode + "\",\"state\":\"" + STATE + "\"}"))
         .andExpect(status().isInternalServerError());
   }
+
+    @Test
+    void shouldReturnOpaque400AndClearCookieWhenOAuthTransactionFails() throws Exception {
+      // Given
+      String authCode = "4/0AbCd_ExAmPlE-CoD3";
+      UUID requestId = UUID.randomUUID();
+      UUID flowId = UUID.randomUUID();
+      GoogleAuthCommand command = GoogleAuthCommand.of(authCode, STATE, BROWSER_BINDING_HASH);
+      when(authenticationMapper.toCommand(any(), any())).thenReturn(command);
+      when(googleAuthenticationUseCase.authenticateWithGoogle(
+          any(GoogleAuthCommand.class), any(UUID.class), any(UUID.class)))
+          .thenReturn(Mono.error(new OAuthTransactionException("internal-state-secret")));
+
+      // When / Then
+      mockMvc.perform(post("/api/v1/auth/google")
+              .contentType(MediaType.APPLICATION_JSON)
+              .header("X-Request-ID", requestId.toString())
+              .header("X-Flow-ID", flowId.toString())
+              .cookie(new Cookie(OAuthBrowserBindingCookie.COOKIE_NAME, "cookie-value"))
+              .content("{\"code\":\"" + authCode + "\",\"state\":\"" + STATE + "\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")))
+          .andExpect(jsonPath("$.type")
+              .value("https://api.myvanitys.com/problems/invalid-oauth-transaction"))
+          .andExpect(jsonPath("$.title").value("Invalid OAuth Transaction"))
+          .andExpect(jsonPath("$.status").value(400))
+          .andExpect(content().string(not(containsString("internal-state-secret"))));
+    }
 
     @Test
     void shouldCreateUser() throws Exception {
