@@ -6,7 +6,9 @@ import com.myvanitys.api.auth.application.port.primary.command.InitiateOAuthTran
 import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.application.port.primary.result.OAuthTransactionResult;
 import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
+import com.myvanitys.api.auth.domain.model.BrowserBindingHash;
 import com.myvanitys.api.auth.domain.model.OAuthTransaction;
+import com.myvanitys.api.auth.domain.model.Sha256;
 import com.myvanitys.api.auth.domain.port.secondary.OAuthTransactionRepository;
 import com.myvanitys.api.auth.domain.port.secondary.PkceVerifierEncryptor;
 import com.myvanitys.api.common.LogSanitizer;
@@ -17,7 +19,9 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
@@ -35,6 +39,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
 
   private final OAuthTransactionRepository repository;
   private final PkceVerifierEncryptor crypto;
+  private final Clock clock;
   private final SecureRandom secureRandom = new SecureRandom();
 
   @Override
@@ -46,13 +51,13 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     String codeChallenge = computeCodeChallenge(codeVerifier);
     byte[] pkceVerifierEncrypted = crypto.encrypt(codeVerifier);
 
-    Instant now = Instant.now();
+    Instant now = Instant.now(clock);
     Instant expiresAt = now.plus(command.ttl().getSeconds(), ChronoUnit.SECONDS);
 
     OAuthTransaction transaction = new OAuthTransaction(
         UUID.randomUUID(),
-        sha256(state),
-        command.browserBindingHash(),
+        Sha256.of(state),
+        command.browserBindingHash().value(),
         pkceVerifierEncrypted,
         command.mode(),
         now,
@@ -76,9 +81,9 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
     Objects.requireNonNull(command, "command cannot be null");
     Objects.requireNonNull(command.state(), "state cannot be null");
 
-    Instant now = Instant.now();
+    Instant now = Instant.now(clock);
 
-    return repository.findByStateHash(sha256(command.state()))
+    return repository.findByStateHash(Sha256.of(command.state()))
         .map(optional -> requireValidTransaction(optional, command, now))
         .flatMap(transaction -> repository.consume(transaction.getTransactionId(), now)
             .map(consumed -> requireConsumed(consumed, transaction)))
@@ -100,7 +105,7 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
       log.warn("OAuth transaction expired. transactionId={}", LogSanitizer.maskId());
       throw new OAuthTransactionException("OAuth transaction expired");
     }
-    if (!MessageDigest.isEqual(transaction.getBrowserBindingHash(), command.browserBindingHash())) {
+    if (!new BrowserBindingHash(transaction.getBrowserBindingHash()).equals(command.browserBindingHash())) {
       log.warn("OAuth transaction browser binding mismatch. transactionId={}", LogSanitizer.maskId());
       throw new OAuthTransactionException("OAuth transaction browser binding mismatch");
     }
@@ -147,16 +152,8 @@ public class OAuthTransactionService implements OAuthTransactionUseCase {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hash = digest.digest(codeVerifier.getBytes(StandardCharsets.UTF_8));
       return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-    } catch (Exception e) {
+    } catch (NoSuchAlgorithmException e) {
       throw new OAuthTransactionException("Failed to compute PKCE code challenge", e);
-    }
-  }
-
-  private static byte[] sha256(String input) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
-    } catch (Exception e) {
-      throw new OAuthTransactionException("Failed to compute SHA-256", e);
     }
   }
 }

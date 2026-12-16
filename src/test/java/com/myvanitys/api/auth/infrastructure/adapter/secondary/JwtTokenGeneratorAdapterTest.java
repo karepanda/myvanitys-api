@@ -3,6 +3,7 @@ package com.myvanitys.api.auth.infrastructure.adapter.secondary;
 import com.myvanitys.api.auth.domain.exception.TokenException;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
 import com.myvanitys.api.auth.domain.model.User;
+import com.myvanitys.api.auth.infrastructure.config.JwtProperties;
 import com.myvanitys.api.common.valueobject.EntityId;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
@@ -42,8 +43,15 @@ class JwtTokenGeneratorAdapterTest {
   private static final Instant EXPIRED_ISSUED_AT = Instant.parse("2020-01-01T00:00:00Z");
   private static final Instant EXPIRED_EXPIRES_AT = Instant.parse("2020-01-01T01:00:00Z");
 
+  private static final JwtProperties JWT_PROPERTIES;
+  static {
+    JwtProperties props = new JwtProperties();
+    props.setExpiration(EXPIRATION_SECONDS);
+    JWT_PROPERTIES = props;
+  }
+
   private final JwtTokenGeneratorAdapter adapter =
-      new JwtTokenGeneratorAdapter(SECRET, EXPIRATION_SECONDS, ISSUER);
+      new JwtTokenGeneratorAdapter(JWT_PROPERTIES, SECRET, ISSUER);
 
   private final SecretKey verificationKey =
       Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
@@ -136,7 +144,7 @@ class JwtTokenGeneratorAdapterTest {
   void validateToken_and_extractUserId_whenSignedWithDifferentKey_thenThrowTokenException() {
     // Given - a structurally valid token signed with another strong HMAC secret
     final JwtTokenGeneratorAdapter rogueAdapter =
-        new JwtTokenGeneratorAdapter(OTHER_SECRET, EXPIRATION_SECONDS, ISSUER);
+        new JwtTokenGeneratorAdapter(JWT_PROPERTIES, OTHER_SECRET, ISSUER);
     final String rogueToken = rogueAdapter.generateToken(validClaims());
 
     // Then - the real signature verification rejects it in both public operations

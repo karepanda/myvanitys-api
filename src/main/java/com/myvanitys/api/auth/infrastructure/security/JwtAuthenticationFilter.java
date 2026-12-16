@@ -46,7 +46,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
    */
   private static final Set<String> PUBLIC_PATHS = Set.of(
       "/api/v1/auth/google",
-      "/api/v1/auth/register"
+      "/api/v1/auth/register",
+      "/api/v1/auth/oauth/start"
   );
 
   private static final String ACTUATOR_HEALTH_PREFIX = "/actuator/health";

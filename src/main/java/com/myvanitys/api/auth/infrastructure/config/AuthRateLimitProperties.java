@@ -26,6 +26,9 @@ public class AuthRateLimitProperties {
   @Min(1)
   private int refreshPerMinute = 60;
 
+  @Min(1)
+  private int oauthStartPerMinute = 20;
+
   @NotNull
   private String hmacSecret;
 

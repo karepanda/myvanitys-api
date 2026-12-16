@@ -15,14 +15,22 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import java.net.URI;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class GoogleAuthClientAdapter implements GoogleAuthClient {
+
+  private static final String AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+
+  private static final String AUTHORIZATION_SCOPE =
+      "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email";
 
   private static final String TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
@@ -35,15 +43,33 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @Override
-  public Mono<GoogleUserInfo> exchangeCodeForUserInfo(String authorizationCode, String redirectUri) {
+  public URI buildAuthorizationUri(String state, String codeChallenge) {
+    return UriComponentsBuilder.fromUriString(AUTHORIZATION_ENDPOINT)
+        .queryParam("client_id", googleClientProperties.getClientId())
+        .queryParam("redirect_uri", googleClientProperties.getRedirectUri())
+        .queryParam("response_type", "code")
+        .queryParam("scope", AUTHORIZATION_SCOPE)
+        .queryParam("prompt", "select_account")
+        .queryParam("state", state)
+        .queryParam("code_challenge", codeChallenge)
+        .queryParam("code_challenge_method", "S256")
+        .build()
+        .encode()
+        .toUri();
+  }
+
+  @Override
+  public Mono<GoogleUserInfo> exchangeCodeForUserInfo(String authorizationCode, String codeVerifier) {
+    if (codeVerifier == null || codeVerifier.isBlank()) {
+      return Mono.error(new GoogleAuthException("PKCE code verifier is required"));
+    }
     log.debug("Starting Google authentication process with authorization code");
     String effectiveRedirectUri = googleClientProperties.getRedirectUri();
 
-    log.debug("Google redirect configuration: requestProvided={}, configured={}",
-        redirectUri != null && !redirectUri.isBlank(),
+    log.debug("Google redirect configuration: configured={}",
         effectiveRedirectUri != null && !effectiveRedirectUri.isBlank());
 
-    return exchangeCodeForToken(authorizationCode, effectiveRedirectUri)
+    return exchangeCodeForToken(authorizationCode, effectiveRedirectUri, codeVerifier)
         .flatMap(tokenResponse -> fetchUserInfo(tokenResponse.getAccessToken()))
         .map(this::mapToDomainModel)
         .onErrorMap(WebClientResponseException.class, ex -> {
@@ -53,15 +79,14 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
         .doOnTerminate(() -> log.debug("Google authentication process completed"));
   }
 
-  protected Mono<GoogleTokenResponse> exchangeCodeForToken(String code, String redirectUri) {
+  protected Mono<GoogleTokenResponse> exchangeCodeForToken(String code, String redirectUri, String codeVerifier) {
     log.debug("Exchanging authorization code for access token");
 
-    MultiValueMap<String, String> requestBody = getTokenRequestBody(code, redirectUri);
+    MultiValueMap<String, String> requestBody = getTokenRequestBody(code, redirectUri, codeVerifier);
 
-    log.debug("Token request parameters: client_id={}, redirect_uri_configured={}, code_length={}",
+    log.debug("Token request parameters: client_id={}, redirect_uri_configured={}",
         LogSanitizer.maskId(),
-        redirectUri != null && !redirectUri.isBlank(),
-        code != null ? code.length() : 0);
+        redirectUri != null && !redirectUri.isBlank());
 
     return webClient.post()
         .uri(TOKEN_ENDPOINT)
@@ -98,12 +123,13 @@ public class GoogleAuthClientAdapter implements GoogleAuthClient {
         });
   }
 
-  private MultiValueMap<String, String> getTokenRequestBody(String code, String redirectUri) {
+  private MultiValueMap<String, String> getTokenRequestBody(String code, String redirectUri, String codeVerifier) {
     MultiValueMap<String, String> tokenRequestParams = new LinkedMultiValueMap<>();
     tokenRequestParams.add("code", code);
     tokenRequestParams.add("client_id", googleClientProperties.getClientId());
     tokenRequestParams.add("client_secret", googleClientProperties.getClientSecret());
     tokenRequestParams.add("redirect_uri", redirectUri);
+    tokenRequestParams.add("code_verifier", codeVerifier);
     tokenRequestParams.add("grant_type", "authorization_code");
     return tokenRequestParams;
   }

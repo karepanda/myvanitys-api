@@ -12,8 +12,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
+import com.myvanitys.api.auth.application.port.primary.result.ConsumedOAuthTransaction;
 import com.myvanitys.api.auth.domain.exception.GoogleAuthException;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.port.secondary.GoogleAuthClient;
+import com.myvanitys.api.auth.infrastructure.adapter.primary.OAuthBrowserBindingCookie;
 import com.myvanitys.api.auth.infrastructure.security.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -68,6 +72,16 @@ class FilterChainOrderingIT extends AbstractIntegrationTest {
           .thenReturn(Mono.error(new GoogleAuthException("The authorization code is invalid")));
       return googleAuthClient;
     }
+
+    @Bean
+    @Primary
+    OAuthTransactionUseCase oAuthTransactionUseCaseForFilterChainTest() {
+      OAuthTransactionUseCase useCase = mock(OAuthTransactionUseCase.class);
+      when(useCase.consumeTransaction(any()))
+          .thenReturn(Mono.just(new ConsumedOAuthTransaction(
+              UUID.randomUUID(), OAuthTransactionMode.LOGIN, "integration-test-verifier")));
+      return useCase;
+    }
   }
 
   @LocalServerPort
@@ -77,7 +91,9 @@ class FilterChainOrderingIT extends AbstractIntegrationTest {
   void googleAuthenticationWithInvalidCodeReturnsDomainErrorInsteadOfScopeFailure() throws Exception {
     HttpRequest request = baseRequest(API_PATH + "/auth/google")
         .header(HttpHeaders.CONTENT_TYPE, "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"invalid-authorization-code\"}"))
+        .header(HttpHeaders.COOKIE, OAuthBrowserBindingCookie.COOKIE_NAME + "=cookie-value")
+        .POST(HttpRequest.BodyPublishers.ofString(
+            "{\"code\":\"invalid-authorization-code\",\"state\":\"integration-test-state-0123456789\"}"))
         .build();
 
     HttpResponse<String> response = send(request);

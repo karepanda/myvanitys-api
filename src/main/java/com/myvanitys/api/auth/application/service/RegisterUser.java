@@ -1,11 +1,15 @@
 package com.myvanitys.api.auth.application.service;
 
+import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
+import com.myvanitys.api.auth.application.port.primary.command.CallbackOAuthTransactionCommand;
 import com.myvanitys.api.auth.application.port.primary.command.RegisterUserCommand;
 import com.myvanitys.api.auth.application.port.primary.result.UserRegistrationResult;
 import com.myvanitys.api.auth.domain.exception.AuthenticationFailedException;
+import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import com.myvanitys.api.auth.domain.exception.UserAlreadyExistsException;
 import com.myvanitys.api.auth.domain.model.GoogleUserInfo;
+import com.myvanitys.api.auth.domain.model.OAuthTransactionMode;
 import com.myvanitys.api.auth.domain.model.TokenClaims;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.model.UserSession;
@@ -16,7 +20,6 @@ import com.myvanitys.api.common.LogSanitizer;
 import com.myvanitys.api.common.valueobject.EntityId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -28,28 +31,35 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RegisterUser implements RegisterUserUseCase {
 
+  private static final String INVALID_TRANSACTION_MESSAGE = "OAuth transaction is invalid";
+
   private final GoogleAuthClient googleAuthClient;
+
+  private final OAuthTransactionUseCase oAuthTransactionUseCase;
 
   private final UserRepository userRepository;
 
   private final TokenGenerator tokenGenerator;
-
-  @Value("${google.oauth.redirect-uri:https://www.myvanitys.com/callback}")
-  private String defaultRedirectUri;
 
   @Override
   public Mono<UserRegistrationResult> execute(RegisterUserCommand command, UUID requestId, UUID flowId) {
     log.info("Processing user registration. supportedProvider={}, RequestID: {}, FlowID: {}",
         "google".equalsIgnoreCase(command.provider()), requestId, flowId);
 
-    if (!"google".equalsIgnoreCase(command.provider())) {
-      return Mono.error(new AuthenticationFailedException(
-          "Unsupported authentication provider: " + command.provider()));
-    }
+    CallbackOAuthTransactionCommand callback = new CallbackOAuthTransactionCommand(
+        command.state(), command.browserBindingHash());
 
-    String redirectUri = command.redirectUri() != null ? command.redirectUri() : defaultRedirectUri;
-
-    return googleAuthClient.exchangeCodeForUserInfo(command.code(), redirectUri)
+    return oAuthTransactionUseCase.consumeTransaction(callback)
+        .flatMap(consumed -> {
+          if (consumed.mode() != OAuthTransactionMode.REGISTER) {
+            return Mono.error(new OAuthTransactionException(INVALID_TRANSACTION_MESSAGE));
+          }
+          if (!"google".equalsIgnoreCase(command.provider())) {
+            return Mono.error(new AuthenticationFailedException(
+                "Unsupported authentication provider: " + command.provider()));
+          }
+          return googleAuthClient.exchangeCodeForUserInfo(command.code(), consumed.codeVerifier());
+        })
         .flatMap(googleUserInfo -> {
           log.info("Retrieved user info from Google. User ID: {}, Email: {}",
               LogSanitizer.maskId(), LogSanitizer.maskEmail(googleUserInfo.email()));
@@ -75,7 +85,9 @@ public class RegisterUser implements RegisterUserUseCase {
               );
         })
         .onErrorResume(e -> {
-          if (e instanceof AuthenticationFailedException || e instanceof UserAlreadyExistsException) {
+          if (e instanceof AuthenticationFailedException
+              || e instanceof UserAlreadyExistsException
+              || e instanceof OAuthTransactionException) {
             return Mono.error(e);
           } else {
             log.error("Error during user registration. RequestID: {}, FlowID: {}, type={}",

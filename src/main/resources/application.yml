@@ -52,6 +52,7 @@ auth:
     login-per-minute: ${AUTH_RATE_LIMIT_LOGIN_PER_MINUTE:20}
     register-per-minute: ${AUTH_RATE_LIMIT_REGISTER_PER_MINUTE:10}
     refresh-per-minute: ${AUTH_RATE_LIMIT_REFRESH_PER_MINUTE:60}
+    oauth-start-per-minute: ${AUTH_RATE_LIMIT_OAUTH_START_PER_MINUTE:20}
     hmac-secret: ${AUTH_RATE_LIMIT_HMAC_SECRET}
     client-ip-header: ${AUTH_RATE_LIMIT_CLIENT_IP_HEADER:}
   oauth:
@@ -60,6 +61,8 @@ auth:
       # No default is provided on purpose; the application fails fast at startup if it is
       # missing or not exactly 32 bytes. See DEVELOPMENT.md.
       encryption-key: ${OAUTH_TRANSACTION_ENCRYPTION_KEY}
+      # Lifetime of the OAuth transaction and its browser binding cookie.
+      ttl: ${OAUTH_TRANSACTION_TTL:PT10M}
 
 # Info endpoint
 info:
