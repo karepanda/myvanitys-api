@@ -48,6 +48,7 @@ class OAuthFlowIT extends AbstractIntegrationTest {
   private final JsonMapper json = JsonMapper.builder().build();
   private final List<String> secrets = new ArrayList<>();
   private String subject;
+  private final Map<Boolean, byte[]> rejectionBaselines = new HashMap<>();
 
   @TestConfiguration
   static class Config {
@@ -66,8 +67,11 @@ class OAuthFlowIT extends AbstractIntegrationTest {
 
   static class MutableClock extends Clock {
     private volatile Instant now = Instant.parse("2026-12-16T12:00:00Z");
+    @Override
     public ZoneId getZone() { return ZoneOffset.UTC; }
+    @Override
     public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
+    @Override
     public Instant instant() { return now; }
   }
 
@@ -90,7 +94,8 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     secrets.forEach(secret -> assertThat(output.getAll()).doesNotContain(secret));
   }
 
-  @Test void loginReturnsSessionInSecondsClearsCookieAndSendsPkceVerifier() throws Exception {
+  @Test
+  void loginReturnsSessionInSecondsClearsCookieAndSendsPkceVerifier() throws Exception {
     existingUser();
     Flow flow = startFlow("login");
     HttpResponse<byte[]> response = callbackLogin(flow);
@@ -110,7 +115,8 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     assertThat(query(flow.location(), "code_challenge")).isEqualTo(challenge);
   }
 
-  @Test void registrationSucceedsAndClearsCookie() throws Exception {
+  @Test
+  void registrationSucceedsAndClearsCookie() throws Exception {
     var response = callbackRegister(startFlow("register"));
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(json.readTree(response.body()).get("userId").asText()).isNotBlank();
@@ -119,13 +125,15 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     google.verify(1, getRequestedFor(urlEqualTo("/userinfo")));
   }
 
-  @Test void missingCookieRejectsBeforeGoogle() throws Exception {
+  @Test
+  void missingCookieRejectsBeforeGoogle() throws Exception {
     Flow flow = startFlow("login");
     assertRejected(callbackLogin(new Flow(flow.state(), null, flow.location())));
     assertNoGoogle();
   }
 
-  @Test void differentBrowserCookieRejectsBeforeGoogle() throws Exception {
+  @Test
+  void differentBrowserCookieRejectsBeforeGoogle() throws Exception {
     Flow flow = startFlow("login");
     String wrong = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
     secrets.add(wrong);
@@ -133,7 +141,8 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     assertNoGoogle();
   }
 
-  @Test void replayRejectsAfterSingleGoogleExchange() throws Exception {
+  @Test
+  void replayRejectsAfterSingleGoogleExchange() throws Exception {
     existingUser();
     Flow flow = startFlow("login");
     assertThat(callbackLogin(flow).statusCode()).isEqualTo(200);
@@ -142,21 +151,24 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     google.verify(1, getRequestedFor(urlEqualTo("/userinfo")));
   }
 
-  @Test void wrongModeConsumesTransactionBeforeGoogle() throws Exception {
+  @Test
+  void wrongModeConsumesTransactionBeforeGoogle() throws Exception {
     Flow flow = startFlow("login");
     assertRejected(callbackRegister(flow));
     assertRejected(callbackLogin(flow));
     assertNoGoogle();
   }
 
-  @Test void expiredTransactionRejectsBeforeGoogle() throws Exception {
+  @Test
+  void expiredTransactionRejectsBeforeGoogle() throws Exception {
     Flow flow = startFlow("login");
     clock.now = clock.now.plusSeconds(601);
     assertRejected(callbackLogin(flow));
     assertNoGoogle();
   }
 
-  @Test void forgedStateRejectsBeforeGoogle() throws Exception {
+  @Test
+  void forgedStateRejectsBeforeGoogle() throws Exception {
     Flow flow = startFlow("login");
     String forged = "forged-state-0123456789abcdef0123456789abcdef";
     secrets.add(forged);
@@ -164,7 +176,8 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     assertNoGoogle();
   }
 
-  @Test void invalidStartModeSetsNoCookieAndPersistsNoTransaction() throws Exception {
+  @Test
+  void invalidStartModeSetsNoCookieAndPersistsNoTransaction() throws Exception {
     Long before = jdbc.queryForObject("select count(*) from oauth_transaction", Long.class);
     var response = send(base(PATH + "/oauth/start?mode=admin").GET().build());
     assertThat(response.statusCode()).isEqualTo(400);
@@ -173,7 +186,8 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     assertNoGoogle();
   }
 
-  @Test void startRedirectsWithS256AndSecureHostOnlyBindingCookie() throws Exception {
+  @Test
+  void startRedirectsWithS256AndSecureHostOnlyBindingCookie() throws Exception {
     Flow flow = startFlow("login");
     assertThat(flow.location().getHost()).isEqualTo("accounts.google.com");
     assertThat(query(flow.location(), "code_challenge_method")).isEqualTo("S256");
@@ -181,10 +195,12 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     assertNoGoogle();
   }
 
-  @Test void allInvalidTransactionsReturnByteIdenticalOpaqueBodies() throws Exception {
+  @Test
+  void allInvalidTransactionsReturnByteIdenticalOpaqueBodies() throws Exception {
     existingUser();
     Flow missing = startFlow("login");
-    byte[] expected = callbackLogin(new Flow(missing.state(), null, missing.location())).body();
+    byte[] expected = rejectionBaseline(false);
+    assertRejected(callbackLogin(new Flow(missing.state(), null, missing.location())));
     Flow wrong = startFlow("login");
     String otherCookie = "different-browser-cookie-0123456789abcdef";
     secrets.add(otherCookie);
@@ -193,7 +209,12 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     Flow replay = startFlow("login");
     assertThat(callbackLogin(replay).statusCode()).isEqualTo(200);
     assertThat(callbackLogin(replay).body()).isEqualTo(expected);
-    assertThat(callbackRegister(startFlow("login")).body()).isEqualTo(expected);
+    assertRejected(callbackRegister(startFlow("login")));
+    var loginBody = (tools.jackson.databind.node.ObjectNode) json.readTree(expected);
+    var registerBody = (tools.jackson.databind.node.ObjectNode) json.readTree(rejectionBaseline(true));
+    loginBody.remove("instance");
+    registerBody.remove("instance");
+    assertThat(registerBody).isEqualTo(loginBody);
     Flow expired = startFlow("login");
     clock.now = clock.now.plusSeconds(601);
     assertThat(callbackLogin(expired).body()).isEqualTo(expected);
@@ -204,10 +225,10 @@ class OAuthFlowIT extends AbstractIntegrationTest {
     google.verify(1, getRequestedFor(urlEqualTo("/userinfo")));
   }
 
-  @Test void successfulCallbacksNeverLogStateCodeVerifierOrBindingCookie(CapturedOutput output) throws Exception {
+  @Test
+  void successfulCallbacksNeverLogStateCodeVerifierOrBindingCookie() throws Exception {
     assertThat(callbackRegister(startFlow("register")).statusCode()).isEqualTo(200);
     assertThat(callbackLogin(startFlow("login")).statusCode()).isEqualTo(200);
-    secretsNeverAppearInLogs(output);
   }
   private Flow startFlow(String mode) throws Exception {
     var response = send(base(PATH + "/oauth/start?mode=" + mode).GET().build());
@@ -243,12 +264,23 @@ class OAuthFlowIT extends AbstractIntegrationTest {
   private void assertRejected(HttpResponse<byte[]> response) throws Exception {
     assertThat(response.statusCode()).isEqualTo(400);
     assertCleared(response);
-    // Compare complete response bytes against a missing-cookie failure.
-    var baseline = send(base(PATH + "/google").header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"code\":\"" + CODE
-            + "\",\"state\":\"unknown-state-0123456789abcdef\"}")).build());
-    assertThat(response.body()).isEqualTo(baseline.body());
+    boolean register = response.uri().getPath().endsWith("/register");
+    assertThat(response.body()).isEqualTo(rejectionBaseline(register));
     assertThat(json.readTree(response.body()).get("title").asText()).isEqualTo("Invalid OAuth Transaction");
+  }
+  private byte[] rejectionBaseline(boolean register) throws Exception {
+    byte[] cached = rejectionBaselines.get(register);
+    if (cached != null) return cached;
+    Flow flow = startFlow(register ? "register" : "login");
+    String forged = "baseline-forged-state-0123456789abcdef";
+    secrets.add(forged);
+    var response = callback(new Flow(forged, flow.cookie(), flow.location()), register);
+    assertThat(response.statusCode()).isEqualTo(400);
+    assertCleared(response);
+    assertThat(json.readTree(response.body()).get("instance").asText())
+        .isEqualTo(response.uri().getPath());
+    rejectionBaselines.put(register, response.body());
+    return response.body();
   }
   private void assertCleared(HttpResponse<byte[]> response) {
     assertThat(response.headers().firstValue("Set-Cookie").orElseThrow())

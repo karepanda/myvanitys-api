@@ -67,7 +67,7 @@ class OAuthExceptionHandlerTest {
     assertThat(body.getTitle()).isEqualTo("Invalid OAuth Transaction");
     assertThat(body.getStatus()).isEqualTo(400);
     assertThat(body.getDetail()).isEqualTo(EXPECTED_DETAIL);
-    assertThat(body.getInstance()).isEqualTo(URI.create("/myvanitys/api/v1/auth/oauth"));
+    assertThat(body.getInstance()).isEqualTo(URI.create(request.getRequestURI()));
     assertThat(body.getDetail()).doesNotContain("secret-value", "secret-verifier");
   }
 
@@ -95,8 +95,21 @@ class OAuthExceptionHandlerTest {
           assertThat(body.getTitle()).isEqualTo("Invalid OAuth Transaction");
           assertThat(body.getStatus()).isEqualTo(400);
           assertThat(body.getDetail()).isEqualTo(EXPECTED_DETAIL);
-          assertThat(body.getInstance()).isEqualTo(URI.create("/myvanitys/api/v1/auth/oauth"));
+          assertThat(body.getInstance()).isEqualTo(URI.create(request.getRequestURI()));
         });
+  }
+
+  @Test
+  void handleUsesDifferentInstancesForDifferentRequestPaths() {
+    OAuthTransactionException exception = new OAuthTransactionException("Invalid OAuth transaction");
+    ProblemDetail login = handler.handleOAuthTransactionException(exception,
+        new MockHttpServletRequest("POST", "/api/v1/auth/google")).getBody();
+    ProblemDetail register = handler.handleOAuthTransactionException(exception,
+        new MockHttpServletRequest("POST", "/api/v1/auth/register")).getBody();
+
+    assertThat(login.getInstance()).isEqualTo(URI.create("/api/v1/auth/google"));
+    assertThat(register.getInstance()).isEqualTo(URI.create("/api/v1/auth/register"));
+    assertThat(login.getInstance()).isNotEqualTo(register.getInstance());
   }
 
   @Test

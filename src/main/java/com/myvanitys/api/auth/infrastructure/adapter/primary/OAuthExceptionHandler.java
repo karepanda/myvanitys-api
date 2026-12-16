@@ -48,7 +48,7 @@ public class OAuthExceptionHandler {
         .title(TITLE)
         .status(HttpStatus.BAD_REQUEST.value())
         .detail(DETAIL)
-        .instance(URI.create("/myvanitys/api/v1/auth/oauth"));
+        .instance(URI.create(request.getRequestURI()));
 
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .contentType(MediaType.APPLICATION_PROBLEM_JSON)
