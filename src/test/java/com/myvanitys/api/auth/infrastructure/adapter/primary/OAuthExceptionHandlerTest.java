@@ -67,7 +67,7 @@ class OAuthExceptionHandlerTest {
     assertThat(body.getTitle()).isEqualTo("Invalid OAuth Transaction");
     assertThat(body.getStatus()).isEqualTo(400);
     assertThat(body.getDetail()).isEqualTo(EXPECTED_DETAIL);
-    assertThat(body.getInstance()).isEqualTo(URI.create("/api/v1/auth/google"));
+    assertThat(body.getInstance()).isEqualTo(URI.create("/myvanitys/api/v1/auth/oauth"));
     assertThat(body.getDetail()).doesNotContain("secret-value", "secret-verifier");
   }
 
@@ -95,7 +95,7 @@ class OAuthExceptionHandlerTest {
           assertThat(body.getTitle()).isEqualTo("Invalid OAuth Transaction");
           assertThat(body.getStatus()).isEqualTo(400);
           assertThat(body.getDetail()).isEqualTo(EXPECTED_DETAIL);
-          assertThat(body.getInstance()).isEqualTo(URI.create("/api/v1/auth/register"));
+          assertThat(body.getInstance()).isEqualTo(URI.create("/myvanitys/api/v1/auth/oauth"));
         });
   }
 
