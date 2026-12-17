@@ -13,6 +13,8 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 
 @Component
 @AllArgsConstructor
@@ -20,6 +22,11 @@ import java.time.Instant;
 public class UserRepositoryAdapter implements UserRepository {
 
   private final JpaUserRepository jpaUserRepository;
+
+  @Override
+  public Optional<User> findById(UUID userId) {
+    return jpaUserRepository.findById(userId).map(this::mapToDomain);
+  }
 
   @Override
   public Mono<User> save(User user) {

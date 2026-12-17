@@ -4,6 +4,7 @@ public enum AuthRateLimitScope {
   LOGIN("auth_login"),
   REGISTER("auth_register"),
   REFRESH("auth_refresh"),
+  LOGOUT("auth_logout"),
   OAUTH_START("auth_oauth_start");
 
   private final String databaseValue;

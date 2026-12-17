@@ -100,6 +100,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     String requestKey = request.getMethod() + " " + normalizedContextRelativePath(request);
 
     return switch (requestKey) {
+      case "POST /api/v1/auth/refresh" -> AuthRateLimitScope.REFRESH;
+      case "POST /api/v1/auth/logout" -> AuthRateLimitScope.LOGOUT;
       case LOGIN_KEY -> AuthRateLimitScope.LOGIN;
       case REGISTER_KEY -> AuthRateLimitScope.REGISTER;
       case START_KEY -> AuthRateLimitScope.OAUTH_START;

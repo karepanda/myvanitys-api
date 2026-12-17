@@ -76,7 +76,9 @@ class AuthControllerTest {
   private JwtProperties jwtProperties;
   private ObjectProvider<HttpServletRequest> requestProvider;
   private AuthController controller;
-  private HttpServletRequest mockRequest;
+  private com.myvanitys.api.auth.application.port.primary.RefreshSessionUseCase refreshSessions;
+  private com.myvanitys.api.auth.infrastructure.config.RefreshProperties refreshProperties;
+  private MockHttpServletRequest mockRequest;
 
   @BeforeEach
   void setUp() {
@@ -94,6 +96,8 @@ class AuthControllerTest {
     requestProvider = mock(ObjectProvider.class);
     when(requestProvider.getIfAvailable()).thenReturn(mockRequest);
 
+    refreshSessions = mock(com.myvanitys.api.auth.application.port.primary.RefreshSessionUseCase.class);
+    refreshProperties = new com.myvanitys.api.auth.infrastructure.config.RefreshProperties(jwtProperties);
     controller = new AuthController(
         googleAuthenticationUseCase,
         authenticationMapper,
@@ -104,7 +108,10 @@ class AuthControllerTest {
         startOAuthUseCase,
         browserBindingCookie,
         oAuthTransactionProperties,
-        requestProvider);
+        requestProvider,
+        refreshSessions,
+        refreshProperties,
+        new RefreshCookie(java.time.Clock.systemUTC()));
   }
 
   @Test
@@ -199,6 +206,41 @@ class AuthControllerTest {
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertSame(body, response.getBody());
     assertEquals(clearCookie.toString(), response.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
+  }
+
+  @Test
+  void authenticateWithGoogle_whenRefreshEnabled_thenIssuesCookieOnlyOnLogin() {
+    jwtProperties.setExpiration(300);
+    refreshProperties.setEnabled(true);
+    mockRequest.addHeader("Origin", "https://myvanitys.com");
+    mockRequest.addHeader("X-Requested-With", "XMLHttpRequest");
+    var request = new GoogleAuthRequest().code(AUTH_CODE).state("test-state-0123456789abcdef");
+    var user = new User(EntityId.newId(), "google-user-id", "user@example.com", "Test User");
+    var session = new UserSession("jwt-token", user);
+    when(browserBindingCookie.readBrowserBindingHash(mockRequest)).thenReturn(BROWSER_BINDING_HASH);
+    var command = new GoogleAuthCommand(AUTH_CODE, request.getState(), BROWSER_BINDING_HASH);
+    when(authenticationMapper.toCommand(request, BROWSER_BINDING_HASH)).thenReturn(command);
+    when(googleAuthenticationUseCase.authenticateWithGoogle(command, REQUEST_ID, FLOW_ID)).thenReturn(Mono.just(session));
+    when(authenticationMapper.toResponse(session, 300)).thenReturn(new AuthResponse().token("jwt-token"));
+    givenClearCookie();
+    when(refreshSessions.issue(user.getId().getValue())).thenReturn(
+        new com.myvanitys.api.auth.application.port.secondary.RefreshTokenStore.Issued(
+            "refresh-secret", user.getId().getValue(), java.time.Instant.now().plusSeconds(3600)));
+
+    var response = controller.authenticateWithGoogle(REQUEST_ID, FLOW_ID, request, null, null);
+
+    org.assertj.core.api.Assertions.assertThat(response.getHeaders().get(HttpHeaders.SET_COOKIE))
+        .hasSize(2).anySatisfy(cookie -> org.assertj.core.api.Assertions.assertThat(cookie)
+            .startsWith("__Host-myvanitys_refresh=refresh-secret;")
+            .contains("Secure", "HttpOnly", "SameSite=Strict", "Path=/").doesNotContain("Domain="));
+    assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+  }
+
+  @Test
+  void refreshAndLogout_whenDisabled_thenReturn404WithoutSessionAccess() {
+    assertEquals(HttpStatus.NOT_FOUND, controller.refreshAccessToken(REQUEST_ID, FLOW_ID, null, null).getStatusCode());
+    assertEquals(HttpStatus.NOT_FOUND, controller.logout(REQUEST_ID, FLOW_ID, null, null).getStatusCode());
+    org.mockito.Mockito.verifyNoInteractions(refreshSessions);
   }
 
   @Test
