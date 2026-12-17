@@ -47,6 +47,17 @@ class AuthRateLimitFilterTest {
     filter = new AuthRateLimitFilter(counter, properties, objectMapper);
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"refresh,REFRESH", "logout,LOGOUT"})
+  void sessionEndpoints_whenLimitExceeded_thenReturn429(String path, AuthRateLimitScope scope) throws Exception {
+    when(counter.check(scope, "192.0.2.10"))
+        .thenReturn(new AuthRateLimitCounter.RateLimitResult(false, 61, 30));
+    Exchange exchange = exchange("POST", "/api/v1/auth/" + path, "192.0.2.10");
+    assertThat(exchange.response().getStatus()).isEqualTo(429);
+    assertThat(exchange.response().getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("30");
+    assertThat(exchange.chain().getRequest()).isNull();
+  }
+
   @Test
   void rejectedRequestReturnsProblemDetailAndDoesNotReachController() throws Exception {
     when(counter.check(AuthRateLimitScope.LOGIN, "192.0.2.10"))

@@ -27,6 +27,9 @@ public class AuthRateLimitProperties {
   private int refreshPerMinute = 60;
 
   @Min(1)
+  private int logoutPerMinute = 60;
+
+  @Min(1)
   private int oauthStartPerMinute = 20;
 
   @NotNull

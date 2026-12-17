@@ -5,6 +5,8 @@ import reactor.core.publisher.Mono;
 
 public interface UserRepository {
 
+  Mono<User> findById(java.util.UUID userId);
+
   Mono<User> save(User user);
 
   Mono<User> findByAuthorizationId(String authorizationId);

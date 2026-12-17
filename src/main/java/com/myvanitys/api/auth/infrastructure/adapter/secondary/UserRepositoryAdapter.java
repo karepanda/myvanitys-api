@@ -22,6 +22,13 @@ public class UserRepositoryAdapter implements UserRepository {
   private final JpaUserRepository jpaUserRepository;
 
   @Override
+  public Mono<User> findById(java.util.UUID userId) {
+    return Mono.fromCallable(() -> jpaUserRepository.findById(userId).orElse(null))
+        .map(this::mapToDomain)
+        .subscribeOn(Schedulers.boundedElastic());
+  }
+
+  @Override
   public Mono<User> save(User user) {
     log.debug("Saving user. userId={}, authorizationId={}, email={}",
         LogSanitizer.maskId(), LogSanitizer.maskId(), LogSanitizer.maskEmail(user.getEmail()));

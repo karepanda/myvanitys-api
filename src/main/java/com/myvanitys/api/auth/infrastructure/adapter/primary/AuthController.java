@@ -1,6 +1,8 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
 import com.myvanitys.api.auth.application.port.primary.GoogleAuthenticationUseCase;
+import com.myvanitys.api.auth.application.port.primary.RefreshSessionUseCase;
+import com.myvanitys.api.auth.infrastructure.config.RefreshProperties;
 import com.myvanitys.api.auth.application.port.primary.OAuthTransactionUseCase;
 import com.myvanitys.api.auth.application.port.primary.RegisterUserUseCase;
 import com.myvanitys.api.auth.application.port.primary.StartOAuthUseCase;
@@ -62,6 +64,49 @@ public class AuthController implements AuthenticationApiDelegate {
 
   private final ObjectProvider<HttpServletRequest> requestProvider;
 
+  private final RefreshSessionUseCase refreshSessions;
+  private final RefreshProperties refreshProperties;
+  private final RefreshCookie refreshCookie;
+
+  private boolean allowed(HttpServletRequest request) {
+    return singleHeader(request, "Origin") != null
+        && refreshProperties.getAllowedOrigins().contains(singleHeader(request, "Origin"))
+        && "XMLHttpRequest".equals(singleHeader(request, "X-Requested-With"));
+  }
+
+  private static String singleHeader(HttpServletRequest request, String name) {
+    var values = java.util.Collections.list(request.getHeaders(name));
+    return values.size() == 1 ? values.getFirst() : null;
+  }
+
+  @Override
+  public ResponseEntity<AuthResponse> refreshAccessToken(UUID requestId, UUID flowId, URI origin, String requestedWith) {
+    if (!refreshProperties.isEnabled()) return ResponseEntity.notFound().build();
+    HttpServletRequest request = currentRequest();
+    if (!allowed(request)) return forbidden();
+    var result = refreshSessions.refresh(refreshCookie.read(request));
+    if (result.isEmpty()) {
+      throw new RefreshRejectedException();
+    }
+    var session = result.get();
+    return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+        .header(HttpHeaders.SET_COOKIE, refreshCookie.issue(session.refresh()).toString())
+        .body(authenticationMapper.toResponse(session.session(), Math.toIntExact(jwtProperties.getExpiration())));
+  }
+
+  @Override
+  public ResponseEntity<Void> logout(UUID requestId, UUID flowId, URI origin, String requestedWith) {
+    if (!refreshProperties.isEnabled()) return ResponseEntity.notFound().build();
+    HttpServletRequest request = currentRequest();
+    if (!allowed(request)) return forbidden();
+    refreshSessions.logout(refreshCookie.read(request));
+    return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refreshCookie.clear().toString()).build();
+  }
+
+  private <T> ResponseEntity<T> forbidden() {
+    throw new RefreshForbiddenException();
+  }
+
   @Override
   public ResponseEntity<Void> startOAuth(String mode) {
     Optional<OAuthTransactionMode> transactionMode = resolveMode(mode);
@@ -95,6 +140,9 @@ public class AuthController implements AuthenticationApiDelegate {
       String xRequestedWith) {
 
     HttpServletRequest request = currentRequest();
+    if (refreshProperties.isEnabled() && !allowed(request)) {
+      return forbidden();
+    }
     BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     GoogleAuthCommand command = authenticationMapper.toCommand(googleAuthRequest, browserBindingHash);
 
@@ -104,9 +152,13 @@ public class AuthController implements AuthenticationApiDelegate {
         session,
         Math.toIntExact(jwtProperties.getExpiration()));
 
-    return ResponseEntity.ok()
-        .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString())
-        .body(response);
+    var builder = ResponseEntity.ok()
+        .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString());
+    if (refreshProperties.isEnabled()) {
+      builder.header(HttpHeaders.CACHE_CONTROL, "no-store")
+          .header(HttpHeaders.SET_COOKIE, refreshCookie.issue(refreshSessions.issue(session.user().getId().getValue())).toString());
+    }
+    return builder.body(response);
   }
 
   @Override
@@ -118,6 +170,9 @@ public class AuthController implements AuthenticationApiDelegate {
       String xRequestedWith) {
 
     HttpServletRequest request = currentRequest();
+    if (refreshProperties.isEnabled() && !allowed(request)) {
+      return forbidden();
+    }
     BrowserBindingHash browserBindingHash = browserBindingCookie.readBrowserBindingHash(request);
     RegisterUserCommand command = createUserMapper.toCommand(createUserRequest, browserBindingHash);
 
@@ -131,7 +186,6 @@ public class AuthController implements AuthenticationApiDelegate {
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, browserBindingCookie.clear().toString())
         .body(response);
-
   }
 
   private HttpServletRequest currentRequest() {

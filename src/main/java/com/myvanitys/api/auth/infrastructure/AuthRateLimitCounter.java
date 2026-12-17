@@ -87,6 +87,7 @@ public class AuthRateLimitCounter {
       case LOGIN -> properties.getLoginPerMinute();
       case REGISTER -> properties.getRegisterPerMinute();
       case REFRESH -> properties.getRefreshPerMinute();
+      case LOGOUT -> properties.getLogoutPerMinute();
       case OAUTH_START -> properties.getOauthStartPerMinute();
     };
   }
