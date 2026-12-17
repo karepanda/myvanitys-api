@@ -1,24 +1,37 @@
 package com.myvanitys.api.auth.infrastructure.adapter.primary;
 
-import static org.assertj.core.api.Assertions.*;
 import com.myvanitys.api.auth.application.port.secondary.RefreshTokenStore;
 import com.myvanitys.api.auth.domain.model.User;
 import com.myvanitys.api.auth.domain.port.secondary.UserRepository;
 import com.myvanitys.api.common.AbstractIntegrationTest;
 import com.myvanitys.api.common.valueobject.EntityId;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.net.URI;
-import java.net.http.*;
-import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.*;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "auth.refresh.enabled=true", "jwt.expiration=300",
@@ -58,7 +71,7 @@ class RefreshSessionIT extends AbstractIntegrationTest {
     assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
     var body = json.readTree(response.body());
     assertThat(body.get("expiresIn").asInt()).isEqualTo(300);
-    assertThat(body.get("userId").asText()).isEqualTo(userId.toString());
+    assertThat(body.get("userId").asString()).isEqualTo(userId.toString());
     String replacement = token(response);
     assertThat(replacement).isNotEqualTo(issued.token());
     assertThat(post("refresh", issued.token(), "https://myvanitys.com", "XMLHttpRequest").statusCode()).isEqualTo(401);
@@ -124,7 +137,7 @@ class RefreshSessionIT extends AbstractIntegrationTest {
   void logout_whenAccessTokenAlreadyIssued_thenKeepsOriginalExpiry() throws Exception {
     var issued = store.issue(userId);
     var response = post("refresh", issued.token(), "https://myvanitys.com", "XMLHttpRequest");
-    String access = json.readTree(response.body()).get("token").asText();
+    String access = json.readTree(response.body()).get("token").asString();
     var claimsBefore = tokens.validateToken(access);
     assertThat(java.time.Duration.between(claimsBefore.issuedAt(), claimsBefore.expiresAt()).getSeconds()).isEqualTo(300);
     assertThat(post("logout", token(response), "https://myvanitys.com", "XMLHttpRequest").statusCode()).isEqualTo(204);
