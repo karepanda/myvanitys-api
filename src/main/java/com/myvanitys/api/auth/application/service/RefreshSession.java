@@ -24,10 +24,11 @@ public class RefreshSession implements RefreshSessionUseCase {
 
   @Override
   public Optional<Result> refresh(String token) {
-    return store.rotate(token, issued -> users.findById(issued.userId())
-        .switchIfEmpty(reactor.core.publisher.Mono.error(new IllegalStateException("Refresh user is unavailable")))
-        .map(user -> new Result(new UserSession(tokens.generateToken(tokens.createClaimsFromUser(user)), user), issued))
-        .block());
+    return store.rotate(token, issued -> {
+      var user = users.findById(issued.userId())
+          .orElseThrow(() -> new IllegalStateException("Refresh user is unavailable"));
+      return new Result(new UserSession(tokens.generateToken(tokens.createClaimsFromUser(user)), user), issued);
+    });
   }
 
   @Override

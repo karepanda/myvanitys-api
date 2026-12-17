@@ -154,12 +154,14 @@ class RefreshSessionIT extends AbstractIntegrationTest {
     var issued = store.issue(userId);
     var userLookup = org.mockito.Mockito.mock(UserRepository.class);
     var generator = org.mockito.Mockito.spy(tokens);
-    var user = users.findById(userId).block();
-    org.mockito.Mockito.when(userLookup.findById(userId)).thenReturn(switch (failure) {
-      case "lookup" -> reactor.core.publisher.Mono.error(new IllegalStateException("Synthetic lookup failure"));
-      case "missing_user" -> reactor.core.publisher.Mono.empty();
-      default -> reactor.core.publisher.Mono.just(user);
-    });
+    var user = users.findById(userId).orElseThrow();
+    if (failure.equals("lookup")) {
+      org.mockito.Mockito.doThrow(new IllegalStateException("Synthetic lookup failure"))
+          .when(userLookup).findById(userId);
+    } else {
+      org.mockito.Mockito.when(userLookup.findById(userId))
+          .thenReturn(failure.equals("missing_user") ? Optional.empty() : Optional.of(user));
+    }
     if (failure.equals("claims")) {
       org.mockito.Mockito.doThrow(new IllegalStateException("Synthetic claims failure"))
           .when(generator).createClaimsFromUser(org.mockito.ArgumentMatchers.any());

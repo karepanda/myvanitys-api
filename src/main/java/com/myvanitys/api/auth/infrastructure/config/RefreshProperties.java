@@ -6,6 +6,7 @@ import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Getter
@@ -18,6 +19,7 @@ public class RefreshProperties {
   private Duration lifetime = Duration.ofDays(30);
   private Set<String> allowedOrigins = Set.of("https://myvanitys.com", "https://www.myvanitys.com");
 
+  @Autowired
   public RefreshProperties(JwtProperties jwtProperties) {
     this.jwtProperties = jwtProperties;
   }
