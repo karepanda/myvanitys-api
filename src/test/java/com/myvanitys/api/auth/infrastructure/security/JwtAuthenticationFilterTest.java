@@ -195,4 +195,26 @@ class JwtAuthenticationFilterTest {
     assertNotNull(chain.getRequest());
     assertEquals(USER_ID, context.getUserId());
   }
+
+  @Test
+  void shouldRejectTokenSignedWithAnotherKey() throws Exception {
+    var properties = new com.myvanitys.api.auth.infrastructure.config.JwtProperties();
+    var key = io.jsonwebtoken.Jwts.SIG.HS256.key().build();
+    var adapter = new com.myvanitys.api.auth.infrastructure.adapter.secondary.JwtTokenGeneratorAdapter(
+        properties, key, "myvanitys");
+    var realFilter = new JwtAuthenticationFilter(
+        new TokenService(adapter), context, objectMapper);
+    String token = io.jsonwebtoken.Jwts.builder().subject(USER_ID.toString())
+        .signWith(io.jsonwebtoken.Jwts.SIG.HS256.key().build()).compact();
+    var request = request("GET", "/api/v1/products");
+    request.addHeader("Authorization", "Bearer " + token);
+    var response = new MockHttpServletResponse();
+    var chain = new MockFilterChain();
+
+    realFilter.doFilter(request, response, chain);
+
+    assertEquals(401, response.getStatus());
+    assertNull(chain.getRequest());
+    assertNull(context.getUserId());
+  }
 }

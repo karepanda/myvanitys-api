@@ -38,6 +38,6 @@ logging:
 
 # Docker environment
 jwt:
-  secret: "docker_development_secret_key_which_is_at_least_32_chars_long"
+  secret: ${JWT_SECRET}
   expiration: 3600  # 1 hour
   issuer: "myvanitys-docker"

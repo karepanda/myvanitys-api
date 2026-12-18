@@ -31,8 +31,9 @@ Building a client against this API (mobile, web, or any backend)? Start with [do
    export GOOGLE_CLIENT_SECRET=your-client-secret
    ```
 
-3. Run the app:
+3. Generate a JWT signing secret without displaying it, then run the app:
    ```bash
+   export JWT_SECRET="$(openssl rand -base64 48)"
    mvn spring-boot:run -Dspring-boot.run.profiles=local
    ```
    Base URL `http://localhost:8080/myvanitys` (context path `/myvanitys`). Health: `http://localhost:8080/myvanitys/actuator/health`.
@@ -63,3 +64,19 @@ mvn test-compile org.pitest:pitest-maven:mutationCoverage   # mutation testing
 ```
 
 Full command reference: [AGENTS.md](.agents/AGENTS.md).
+
+### JWT signing key
+
+No Spring profile is active by default. Select `local` or `docker` explicitly and supply
+`JWT_SECRET` to the application process. Generate a fresh value without displaying it:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 48)"
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+For Docker, inject the same environment variable into the application container through your
+secret manager or environment configuration. Never commit it or print it in logs or tickets.
+The value is used as UTF-8 bytes, not decoded as Base64. Startup rejects missing, blank,
+unresolved, shorter than 32-byte, and former repository development keys.
+The test profile generates a random key per application context.

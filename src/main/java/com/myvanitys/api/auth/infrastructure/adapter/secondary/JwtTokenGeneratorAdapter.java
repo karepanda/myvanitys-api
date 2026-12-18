@@ -9,12 +9,10 @@ import com.myvanitys.api.auth.infrastructure.security.JwtClaimsAdapter;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
@@ -32,9 +30,9 @@ public class JwtTokenGeneratorAdapter implements TokenGenerator {
 
   public JwtTokenGeneratorAdapter(
       JwtProperties jwtProperties,
-      @org.springframework.beans.factory.annotation.Value("${jwt.secret}") String secret,
+      SecretKey key,
       @org.springframework.beans.factory.annotation.Value("${jwt.issuer:myvanitys}") String issuer) {
-    this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    this.key = key;
     this.expirationInSeconds = jwtProperties.getExpiration();
     this.issuer = issuer;
   }

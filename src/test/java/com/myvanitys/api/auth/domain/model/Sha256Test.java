@@ -1,10 +1,9 @@
 package com.myvanitys.api.auth.domain.model;
 
+import org.junit.jupiter.api.Test;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
-import org.junit.jupiter.api.Test;
 
 class Sha256Test {
 

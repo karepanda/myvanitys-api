@@ -23,7 +23,6 @@ import com.myvanitys.api.model.v1.AuthResponse;
 import com.myvanitys.api.model.v1.CreateUserRequest;
 import com.myvanitys.api.model.v1.GoogleAuthRequest;
 import com.myvanitys.api.model.v1.UserCreatedResponse;
-import com.myvanitys.api.rest.v1.AuthenticationApiDelegate;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,20 +39,12 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 class AuthControllerTest {
 
@@ -72,10 +63,8 @@ class AuthControllerTest {
   private OAuthTransactionUseCase oAuthTransactionUseCase;
   private StartOAuthUseCase startOAuthUseCase;
   private OAuthBrowserBindingCookie browserBindingCookie;
-  private OAuthTransactionProperties oAuthTransactionProperties;
-  private JwtProperties jwtProperties;
-  private ObjectProvider<HttpServletRequest> requestProvider;
-  private AuthController controller;
+    private JwtProperties jwtProperties;
+    private AuthController controller;
   private com.myvanitys.api.auth.application.port.primary.RefreshSessionUseCase refreshSessions;
   private com.myvanitys.api.auth.infrastructure.config.RefreshProperties refreshProperties;
   private MockHttpServletRequest mockRequest;
@@ -89,11 +78,11 @@ class AuthControllerTest {
     oAuthTransactionUseCase = mock(OAuthTransactionUseCase.class);
     startOAuthUseCase = mock(StartOAuthUseCase.class);
     browserBindingCookie = mock(OAuthBrowserBindingCookie.class);
-    oAuthTransactionProperties = new OAuthTransactionProperties();
+    OAuthTransactionProperties oAuthTransactionProperties = new OAuthTransactionProperties();
     oAuthTransactionProperties.setTtl(TTL);
     jwtProperties = new JwtProperties();
     mockRequest = new MockHttpServletRequest();
-    requestProvider = mock(ObjectProvider.class);
+      ObjectProvider<HttpServletRequest> requestProvider = mock(ObjectProvider.class);
     when(requestProvider.getIfAvailable()).thenReturn(mockRequest);
 
     refreshSessions = mock(com.myvanitys.api.auth.application.port.primary.RefreshSessionUseCase.class);
@@ -107,8 +96,8 @@ class AuthControllerTest {
         oAuthTransactionUseCase,
         startOAuthUseCase,
         browserBindingCookie,
-        oAuthTransactionProperties,
-        requestProvider,
+            oAuthTransactionProperties,
+            requestProvider,
         refreshSessions,
         refreshProperties,
         new RefreshCookie(java.time.Clock.systemUTC()));

@@ -1,6 +1,5 @@
 package com.myvanitys.api.auth.domain.model;
 
-import com.myvanitys.api.auth.domain.exception.OAuthTransactionException;
 import java.util.Arrays;
 import java.util.Objects;
 
