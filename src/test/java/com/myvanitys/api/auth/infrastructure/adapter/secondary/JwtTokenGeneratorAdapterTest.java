@@ -51,7 +51,7 @@ class JwtTokenGeneratorAdapterTest {
   }
 
   private final JwtTokenGeneratorAdapter adapter =
-      new JwtTokenGeneratorAdapter(JWT_PROPERTIES, SECRET, ISSUER);
+      new JwtTokenGeneratorAdapter(JWT_PROPERTIES, Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)), ISSUER);
 
   private final SecretKey verificationKey =
       Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
@@ -144,7 +144,7 @@ class JwtTokenGeneratorAdapterTest {
   void validateToken_and_extractUserId_whenSignedWithDifferentKey_thenThrowTokenException() {
     // Given - a structurally valid token signed with another strong HMAC secret
     final JwtTokenGeneratorAdapter rogueAdapter =
-        new JwtTokenGeneratorAdapter(JWT_PROPERTIES, OTHER_SECRET, ISSUER);
+        new JwtTokenGeneratorAdapter(JWT_PROPERTIES, Keys.hmacShaKeyFor(OTHER_SECRET.getBytes(StandardCharsets.UTF_8)), ISSUER);
     final String rogueToken = rogueAdapter.generateToken(validClaims());
 
     // Then - the real signature verification rejects it in both public operations

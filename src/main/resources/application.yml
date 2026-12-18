@@ -3,8 +3,6 @@
 spring:
   application:
     name: myvanitys-api
-  profiles:
-    active: local
   threads:
     virtual:
       enabled: true
@@ -37,7 +35,7 @@ management:
 
 # JWT Configuration base
 jwt:
-  secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentPurposesOnlyDoNotUseInProduction}
+  secret: ${JWT_SECRET}
   expiration: 3600  # 1 hour in seconds (no milliseconds)
   issuer: "myvanitys"
 

@@ -52,3 +52,6 @@ auth:
     transaction:
       # Test-only key: base64 of 32 zero bytes. Never use in a real environment.
       encryption-key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+jwt:
+  secret: ${random.value}${random.value}

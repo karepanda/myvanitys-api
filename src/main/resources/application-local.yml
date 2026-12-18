@@ -45,7 +45,7 @@ logging:
 
 # Local environment overrides
 jwt:
-  secret: "local_development_secret_key_which_is_at_least_32_chars_long"
+  secret: ${JWT_SECRET}
   expiration: 86400  # 24 hours in seconds for easier development
   issuer: "myvanitys-local"
 

@@ -30,6 +30,14 @@ If the Maven configuration does not work properly, you can use this alternative:
 
 ## Required environment variables
 
+### JWT signing key
+
+Select the Spring profile explicitly and inject `JWT_SECRET` into the IDE run configuration
+or application container. No profile or signing secret is selected by default.
+Generate a fresh random secret as described in [README.md](README.md#jwt-signing-key).
+Use at least 32 UTF-8 bytes. Missing, blank, unresolved, short, and known development
+keys stop startup. Do not store secrets in shared IDE configuration or source control.
+
 ### OAuth transaction encryption key
 
 The OAuth transaction flow encrypts the PKCE code verifier at rest with AES-256-GCM. Provide a
